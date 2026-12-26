@@ -209,8 +209,8 @@ export class Enemy {
     }
     const see = g.world.grid.sight(this.pos.x, this.pos.y + 1.5, this.pos.z, p.pos.x, p.pos.y + 1.3, p.pos.z);
     const level = Math.abs(p.pos.y - this.pos.y) < 1.3 || !p.grounded;
-    this.wait -= dt;
-    if (this.wait <= 0 && see && (this.isBoss || g.attackers() < 2)) {
+    this.wait -= dt / g.diff.wait;
+    if (this.wait <= 0 && see && (this.isBoss || g.attackers() < g.diff.attackers)) {
       const pick = this.choose(d, level);
       if (pick) { this.begin(pick); return; }
     }
@@ -350,7 +350,7 @@ export class Enemy {
         g.cam.shake(0.3); g.audio.play('slam'); if (this.def.look.weapon === 'bell') g.audio.play('bell');
       }
       const nx = a.next;
-      if (nx && t > w + ac + r * 0.35 && !this.chained) { this.chained = true; if (Math.random() < nx[1] && this.distP() < 6.5 && !p.dead) { this.begin(nx[0]); this.chained = false; return; } }
+      if (nx && t > w + ac + r * 0.35 && !this.chained) { this.chained = true; if (Math.random() < nx[1] * g.diff.combo && this.distP() < 6.5 && !p.dead) { this.begin(nx[0]); this.chained = false; return; } }
       if (t > w + ac + r) { this.chained = false; this.wait = this.isBoss ? rand(0.45, this.phase > 1 ? 0.8 : 1.15) : rand(0.6, 1.8); this.strafeStart(); }
     }
   }
@@ -401,7 +401,7 @@ export class Enemy {
   receive(dmg: number, posture: number, x: number, z: number, knock: number, crit = false, heavy = false): 'hit' | 'guard' | 'none' {
     if (!this.alive || this.state === 'dormant' || (this.isBoss && this.state === 'roar') || this.hidden) return 'none';
     const g = this.g, front = Math.abs(angDiff(this.yaw, Math.atan2(x - this.pos.x, z - this.pos.z))) < 1.2;
-    this.showBar = 5; this.lost = 0;
+    this.showBar = 5; this.lost = 0; dmg /= g.diff.hp;
     if (!this.awake) { dmg *= 1.5; this.wake(); }
     if (this.stanceUp && !crit) { this.stanceUp = false; g.audio.play('perfect'); g.fx.burst(this.center(new THREE.Vector3()), 40, TELL_COLOR.wait, 6, 0.09, 0.4); g.cam.shake(0.2); g.stop(0.1); this.begin('riposte'); return 'guard'; }
     if (this.def.special === 'bomb') {
@@ -437,7 +437,7 @@ export class Enemy {
       this.staggerTime = heavy ? 0.95 : 0.55; this.wait = Math.max(this.wait, heavy ? 1.2 : 0.5);
       if (heavy && cut) { g.audio.play('break', 0.6); g.fx.burst(this.center(new THREE.Vector3(), 0.7), 30, 0xffe0a0, 6, 0.09, 0.4); g.stop(0.1); }
     }
-    if (this.isBoss && this.phase === 1 && this.hp < this.def.hp * 0.5) {
+    if (this.isBoss && this.phase === 1 && this.hp < this.def.hp * g.diff.phase2) {
       this.phase = 2; this.rig.aura = 0.35; this.posture = 0; this.set('roar'); this.chained = false;
       g.audio.play('roar'); g.cam.shake(0.5); g.ui.subtitle(this.def.boss!.phase2, 4); g.fx.burst(this.center(new THREE.Vector3()), 90, this.def.look.eye ?? 0xffa060, 7, 0.14, 1);
     }

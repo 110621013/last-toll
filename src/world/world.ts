@@ -7,9 +7,9 @@ import { CELL, Grid, PIT_Y, type Cell } from './grid';
 import { signal } from '../signal';
 import { glowTex, surface, texScale } from './textures';
 
-const SIDE: Record<string, string> = { tile: 'marble', shallow: 'slate', plank: 'slate', basalt: 'iron', ash: 'blank', graph: 'blank' };
+const SIDE: Record<string, string> = { tile: 'marble', shallow: 'slate', plank: 'slate', basalt: 'soot', ash: 'blank', graph: 'blank' };
 /** 各種牆材對應的裝飾石材顏色 */
-const STONE: Record<string, number> = { rock: 0x85806e, brick: 0x8e867a, marble: 0x9a9eac, slate: 0x6c7c7c, basalt: 0x6c6462, plaster: 0x5a3c30, iron: 0x4a4648, blank: 0xb4b2ae };
+const STONE: Record<string, number> = { rock: 0x85806e, brick: 0x8e867a, marble: 0x9a9eac, slate: 0x7a8684, soot: 0x6e6560, basalt: 0x7a716c, blank: 0xb4b2ae };
 const D = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 export interface GateObj { def: Gate; mesh: THREE.Object3D; y: number; open: boolean; t: number }
 
@@ -113,10 +113,10 @@ export class World {
     this.inst(rock(3), rocks, std); this.inst(paint(new THREE.BoxGeometry(1, 1, 1), new THREE.Color(STONE[this.def.wallMat]).multiplyScalar(0.92).getHex()), but, std); this.inst(paint(new THREE.BoxGeometry(1, 1, 1), new THREE.Color(STONE[this.def.wallMat]).multiplyScalar(0.82).getHex()), cren, std);
     this.inst(this.bush(), ivy, std);
   }
-  /** 不同畫風有自己的牆頂與柱子：黛瓦屋簷、管線鋼樑，或什麼都沒畫完 */
+  /** 建築樣式。roof 是木構民房的石板屋簷與亮著燈的窗；forge 是扶壁加垂鍊；none 什麼都沒畫完。回傳 true 表示不再加預設的扶壁垛口 */
   private styledTrim(std: THREE.Material): boolean {
-    const S = this.def.theme.style ?? 'stone', g = this.grid; if (S === 'stone') return false;
-    if (S === 'sketch') return true;
+    const S = this.def.theme.trim, g = this.grid; if (!S) return false;
+    if (S === 'none') return true;
     const a: THREE.Matrix4[] = [], b: THREE.Matrix4[] = [], c: THREE.Matrix4[] = [], bx = (w: number, h: number, d: number, col: number, x = 0, y = 0, z = 0, rx = 0) => paint(new THREE.BoxGeometry(w, h, d), col, x, y, z, rx);
     for (let z = 0; z < g.h; z++) for (let x = 0; x < g.w; x++) {
       const f = g.cell(x, z)!; if (f.kind === 'wall') continue;
@@ -127,24 +127,24 @@ export class World {
         a.push(this.mx(ex, n.top, ez, ry));
         if (f.kind === 'pit') continue;
         if ((x + z) % 2 === 0) b.push(this.mx(ex, y, ez, ry, [1, h, 1]));
-        if (r > 0.62 && h > 3.5) c.push(this.mx(ex, y + (S === 'ink' ? 1.9 : 2.2 + r), ez, ry));
+        if (r > 0.62 && h > (S === 'roof' ? 3.5 : 4.6)) c.push(this.mx(ex, y + (S === 'roof' ? 1.9 : Math.min(h - 1.9, 3.2 + r)), ez, ry));
       }
     }
-    if (S === 'ink') {
-      const tile: THREE.BufferGeometry[] = [bx(2.06, 0.12, 1.7, 0x23282c, 0, 0.52, 0.25, 0.5), bx(2.06, 0.12, 1.5, 0x23282c, 0, 0.5, -1.0, -0.5), bx(2.06, 0.26, 0.3, 0x16191c, 0, 0.95, -0.42)];
-      for (let k = 0; k < 5; k++) tile.push(paint(new THREE.CylinderGeometry(0.075, 0.075, 1.72, 5), 0x343b40, -0.82 + k * 0.41, 0.6, 0.25, Math.PI / 2 + 0.5), paint(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 7), 0x5a6468, -0.82 + k * 0.41, 0.17, 1.0, Math.PI / 2));
+    if (S === 'roof') {
+      const tile: THREE.BufferGeometry[] = [bx(2.06, 0.1, 1.5, 0x4a5052, 0, 0.5, 0.2, 0.62), bx(2.06, 0.1, 1.4, 0x42484a, 0, 0.5, -0.9, -0.62), bx(2.06, 0.16, 0.2, 0x34393b, 0, 0.93, -0.38), bx(2.06, 0.2, 0.16, 0x3a2c22, 0, 0.02, 0.62)];
+      for (let k = 0; k < 4; k++) tile.push(bx(2.0, 0.05, 0.05, 0x363c3e, 0, 0.16 + k * 0.21, 0.78 - k * 0.3, 0.62));
       this.inst(mergeGeometries(tile), a, std);
-      this.inst(bx(0.2, 1, 0.2, 0x4a261e, 0, 0.5, 0.05), b, std);
-      const win = [bx(1.3, 1.5, 0.08, 0x2a1a14, 0, 0, 0.04), bx(1.1, 1.3, 0.06, 0xc8b890, 0, 0, 0.08)]; for (const k of [-0.36, 0, 0.36]) win.push(bx(0.05, 1.3, 0.05, 0x2a1a14, k, 0, 0.13), bx(1.1, 0.05, 0.05, 0x2a1a14, 0, k, 0.13));
+      // 半木構：立柱與斜撐
+      this.inst(mergeGeometries([bx(0.2, 1, 0.18, 0x3a2c22, 0, 0.5, 0.05), bx(0.13, 0.42, 0.12, 0x3a2c22, 0.42, 0.72, 0.04, 0), bx(0.13, 0.42, 0.12, 0x3a2c22, -0.42, 0.72, 0.04, 0)]), b, std);
+      const win = [bx(0.92, 1.5, 0.1, 0x3a2c22, 0, 0, 0.03), bx(0.74, 1.3, 0.06, 0xd8a850, 0, 0, 0.08)]; for (const k of [-0.18, 0.18]) win.push(bx(0.04, 1.3, 0.05, 0x2a201a, k, 0, 0.12)); for (const k of [-0.4, 0, 0.4]) win.push(bx(0.74, 0.04, 0.05, 0x2a201a, 0, k, 0.12));
       this.inst(mergeGeometries(win), c, std);
-    } else {
-      const cy = (r: number, l: number, col: number, y: number, z: number) => paint(new THREE.CylinderGeometry(r, r, l, 9), col, 0, y, z, 0, 0, Math.PI / 2);
-      this.inst(mergeGeometries([cy(0.26, 2.02, 0x4c4648, 0.22, 0.12), cy(0.33, 0.18, 0x7a5030, 0.22, 0.12), cy(0.13, 2.02, 0x8a5a34, -0.45, 0.2), cy(0.09, 2.02, 0x3a3638, -0.8, 0.14)]), a, std);
-      this.inst(mergeGeometries([bx(0.5, 1, 0.08, 0x565054, 0, 0.5, 0.26), bx(0.12, 1, 0.3, 0x3a3638, 0, 0.5, 0.1)]), b, std);
-      const gear = [paint(new THREE.CylinderGeometry(0.8, 0.8, 0.16, 18), 0x6a5a4c, 0, 0, 0.14, Math.PI / 2), paint(new THREE.CylinderGeometry(0.25, 0.25, 0.3, 10), 0x9a6a38, 0, 0, 0.2, Math.PI / 2)]; for (let k = 0; k < 10; k++) { const t = (k / 10) * 6.283; gear.push(paint(new THREE.BoxGeometry(0.24, 0.24, 0.16), 0x6a5a4c, Math.cos(t) * 0.88, Math.sin(t) * 0.88, 0.14, 0, 0, t)); }
-      this.inst(mergeGeometries(gear), c, std);
+      return true;
     }
-    return true;
+    // 鑄坑：石牆上垂著鐵鍊與沒鑄完的小鐘
+    const ch: THREE.BufferGeometry[] = [bx(0.16, 0.16, 0.7, 0x3a3430, 0, 1.5, 0.3)]; for (let k = 0; k < 7; k++) ch.push(paint(new THREE.TorusGeometry(0.09, 0.028, 5, 8), 0x48403a, 0, 1.36 - k * 0.17, 0.56, 0, k % 2 ? 1.57 : 0));
+    ch.push(paint(new THREE.CylinderGeometry(0.1, 0.32, 0.5, 10), 0x9a7440, 0, -0.05, 0.56), paint(new THREE.CylinderGeometry(0.35, 0.35, 0.06, 10), 0x6e5028, 0, -0.31, 0.56));
+    this.inst(mergeGeometries(ch), c, std);
+    return false;
   }
   private bush() { return mergeGeometries([0, 1, 2].map((i) => paint(new THREE.IcosahedronGeometry(0.6 - i * 0.1, 0), [0x4c5030, 0x5a5a34, 0x434628][i], Math.sin(i * 2.4) * 0.5, 0.1 + i * 0.12, Math.cos(i * 2.4) * 0.5).scale(1, 0.75, 1))); }
 
@@ -153,15 +153,8 @@ export class World {
     const cy = (a: number, b: number, h: number, s: number, c: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => paint(new THREE.CylinderGeometry(a, b, h, s), c, x, y, z, rx, ry, rz);
     const st = this.def.theme.backdrop === 'origin' ? 0xaaa59c : STONE[this.def.wallMat], sd = new THREE.Color(st).multiplyScalar(0.72).getHex();
     const S = this.def.theme.style ?? 'stone', tor = (r: number, w: number, c: number, x: number, y: number, z: number, arc = Math.PI * 2, rz = 0) => paint(new THREE.TorusGeometry(r, w, 7, 30, arc), c, x, y, z, 0, 0, rz);
-    // 同一種道具在不同畫風裡是完全不同的東西
+    // 最後一關的道具只畫了一半
     const alt: Partial<Record<string, () => THREE.BufferGeometry[]>> = {
-      // 水鄉：圓月門、石燈籠、斷橋欄
-      'ink/arch': () => { const o = [tor(3.3, 0.34, 0xd8d2c4, 0, 2.6, 0, Math.PI * 1.44, -Math.PI * 0.22), bx(1.5, 6.4, 0.8, 0xd8d2c4, -4.6, 3.2), bx(1.5, 6.4, 0.8, 0xd8d2c4, 4.6, 3.2), bx(11.6, 0.5, 1.9, 0x23282c, 0, 6.6), bx(10.4, 0.45, 1.2, 0x2c3236, 0, 7.0), bx(7.6, 0.5, 0.5, 0x16191c, 0, 7.4)]; for (const s of [-1, 1]) o.push(bx(1.8, 0.3, 1.5, 0x23282c, 6.1 * s, 6.85, 0, 0, 0, 0.42 * s)); return o; },
-      'ink/pillar': () => [bx(0.9, 0.3, 0.9, 0x8a8c86, 0, 0.15), cy(0.2, 0.26, 1.5, 6, 0x9a9c96, 0, 1.05), bx(0.95, 0.16, 0.95, 0x7a7c76, 0, 1.88), bx(0.62, 0.6, 0.62, 0xa4a69e, 0, 2.26), bx(0.4, 0.4, 0.64, 0xffb45a, 0, 2.26), bx(0.64, 0.4, 0.4, 0xffb45a, 0, 2.26), cy(0.12, 0.92, 0.42, 4, 0x6a6c68, 0, 2.78, 0, 0, Math.PI / 4), paint(new THREE.IcosahedronGeometry(0.14, 1), 0x6a6c68, 0, 3.05)],
-      'ink/stump': () => [bx(0.9, 0.3, 0.9, 0x8a8c86, 0, 0.15), cy(0.2, 0.26, 0.8, 6, 0x9a9c96, 0, 0.7), bx(0.62, 0.6, 0.62, 0xa4a69e, 0.9, 0.3, 0.4, 0.2, 0.6), cy(0.12, 0.92, 0.42, 4, 0x6a6c68, -0.8, 0.3, 0.5, 1.2)],
-      // 鑄坑：龍門吊、活塞柱
-      'woodcut/arch': () => { const o = [bx(0.7, 7, 0.9, 0x4a4446, -4.5, 3.5), bx(0.7, 7, 0.9, 0x4a4446, 4.5, 3.5), bx(10.4, 0.8, 0.9, 0x5a5254, 0, 7), bx(10.4, 0.25, 1.2, 0x8a5a34, 0, 6.5)]; for (let k = -4; k <= 4; k++) o.push(bx(0.14, 1.1, 0.5, 0x3a3436, k, 7, 0, 0, 0, k % 2 ? 0.7 : -0.7)); for (let k = 0; k < 5; k++) o.push(tor(0.16, 0.05, 0x2c282a, 1.8, 6.2 - k * 0.27, 0)); o.push(tor(0.34, 0.09, 0x8a5a34, 1.8, 4.6, 0, 4.4, 1)); return o; },
-      'woodcut/pillar': () => [cy(0.8, 0.9, 0.5, 12, 0x4a4446, 0, 0.25), cy(0.36, 0.36, 5, 12, 0x8a8486, 0, 2.7), cy(0.62, 0.62, 1.7, 12, 0x5a5052, 0, 1.3), cy(0.7, 0.7, 0.2, 12, 0x9a6438, 0, 2.2), cy(0.95, 0.7, 0.5, 12, 0x4a4446, 0, 5.2)],
       // 素描：只剩輪廓的門與框
       'sketch/arch': () => [bx(0.28, 6, 0.28, 0x9a9894, -4.2, 3), bx(0.28, 4.4, 0.28, 0x9a9894, 4.2, 2.2), bx(6.6, 0.28, 0.28, 0x9a9894, -1, 6), bx(0.28, 0.9, 0.28, 0x9a9894, 4.4, 5.4, 0.3, 0.3, 0, 0.5)],
       'sketch/pillar': () => [0, 1, 2, 3, 4].map((k) => bx(0.8 - k * 0.05, 0.55, 0.8 - k * 0.05, 0xa8a6a2, Math.sin(k * 2) * 0.1 * k, 0.3 + k * (0.75 + k * 0.12), Math.cos(k * 3) * 0.08 * k, k * 0.05, k * 0.4)),
@@ -179,10 +172,12 @@ export class World {
       anvil: () => [bx(0.7, 0.55, 0.6, 0x3a2c24, 0, 0.27), bx(0.4, 0.28, 0.34, 0x4c4a4c, 0, 0.68), bx(1.15, 0.26, 0.42, 0x5c5a5c, 0, 0.92), cy(0.02, 0.18, 0.5, 6, 0x5c5a5c, 0.8, 0.95, 0, 0, 0, -1.57), bx(0.5, 0.06, 0.1, 0xff7a2a, -0.1, 1.08)],
       crucible: () => [cy(0.75, 0.5, 1.1, 10, 0x4a3e3c, 0, 0.6), cy(0.82, 0.82, 0.14, 10, 0x6a5648, 0, 1.12), cy(0.66, 0.66, 0.05, 10, 0xff6a1c, 0, 1.18), bx(1.9, 0.1, 0.1, 0x2c2624, 0, 0.9), bx(0.14, 1.0, 0.5, 0x2c2624, 0.95, 0.5), bx(0.14, 1.0, 0.5, 0x2c2624, -0.95, 0.5)],
       bellshard: () => { const o = new THREE.LatheGeometry([[0.1, 2.5], [0.7, 2.4], [1.0, 1.7], [1.25, 0.7], [1.75, 0.1], [1.8, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)), 9, 0, 3.9), i = o.clone(), ix = i.index!; for (let k = 0; k < ix.count; k += 3) { const a = ix.getX(k); ix.setX(k, ix.getX(k + 1)); ix.setX(k + 1, a); } return [paint(o, 0xa88a54, 0, 0.35, 0, 0.35, 0, 0.2), paint(i, 0x6a5430, 0, 0.35, 0, 0.35, 0, 0.2), bx(0.7, 0.3, 0.5, 0x8a7044, 1.7, 0.12, 0.9, 0, 0.5, 0.3)]; },
-      lantern: () => [cy(0.05, 0.07, 3.1, 6, 0x3a241c, 0, 1.55), bx(0.9, 0.07, 0.07, 0x3a241c, 0.4, 3.0), cy(0.26, 0.26, 0.5, 10, 0xe8402a, 0.75, 2.5), cy(0.17, 0.26, 0.12, 10, 0xe8402a, 0.75, 2.81), cy(0.26, 0.17, 0.12, 10, 0xe8402a, 0.75, 2.19), cy(0.19, 0.19, 0.05, 10, 0x2a1a14, 0.75, 2.88), cy(0.015, 0.03, 0.3, 4, 0xd8a83c, 0.75, 1.98)],
+      lantern: () => [cy(0.05, 0.07, 3.1, 6, 0x2e2a28, 0, 1.55), bx(0.9, 0.07, 0.07, 0x2e2a28, 0.4, 3.0), cy(0.15, 0.17, 0.42, 6, 0xffc070, 0.75, 2.45), cy(0.02, 0.28, 0.2, 6, 0x2e2a28, 0.75, 2.78), cy(0.22, 0.18, 0.07, 6, 0x2e2a28, 0.75, 2.21), ...[0, 1, 2, 3, 4, 5].map((k) => cy(0.016, 0.016, 0.46, 4, 0x2e2a28, 0.75 + Math.sin(k * 1.047) * 0.2, 2.45, Math.cos(k * 1.047) * 0.2))],
       willow: () => { const o = [cy(0.16, 0.34, 3.4, 7, 0x2e2822, 0, 1.7, 0, 0.1, 0, 0.12)]; for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.5 + (i % 5) * 0.38, l = 1.4 + (i % 4) * 0.5; o.push(cy(0.012, 0.03, r * 1.3, 4, 0x2e2822, Math.sin(a) * r * 0.5 - 0.3, 3.55, Math.cos(a) * r * 0.5 + 0.2, Math.cos(a) * 1.3, 0, -Math.sin(a) * 1.3), bx(0.09, l, 0.03, i % 3 ? 0x55665a : 0x435248, Math.sin(a) * r - 0.3, 3.6 - l / 2, Math.cos(a) * r + 0.2, 0, a)); } return o; },
-      gear: () => { const o = [cy(1.5, 1.5, 0.3, 24, 0x6a5a4c, 0, 1.4, 0, 1.45), cy(0.5, 0.5, 0.5, 12, 0x9a6438, 0, 1.4, 0, 1.45)]; for (let k = 0; k < 14; k++) { const t = (k / 14) * 6.283; o.push(bx(0.4, 0.4, 0.3, 0x6a5a4c, Math.cos(t) * 1.62, 1.4 + Math.sin(t) * 1.62, -Math.sin(t) * 0.18, -0.12, 0, t)); } return o; },
-      pipe: () => [cy(0.42, 0.42, 3.4, 12, 0x5a5052, 0, 1.7), cy(0.52, 0.52, 0.18, 12, 0x9a6438, 0, 0.5), cy(0.52, 0.52, 0.18, 12, 0x9a6438, 0, 2.9), tor(0.36, 0.06, 0xb03a22, 0, 1.6, 0.6), bx(0.62, 0.05, 0.05, 0xb03a22, 0, 1.6, 0.6), bx(0.05, 0.62, 0.05, 0xb03a22, 0, 1.6, 0.6), cy(0.05, 0.05, 0.3, 6, 0x3a3436, 0, 1.6, 0.48, 1.57)],
+      // 鐘輪：鐘樓上用來拉繩敲鐘的木輪
+      gear: () => { const o = [tor(1.5, 0.1, 0x5a4430, 0, 1.6, 0.1), tor(1.5, 0.1, 0x5a4430, 0, 1.6, -0.1), cy(0.2, 0.2, 0.5, 10, 0x6e5028, 0, 1.6, 0, 1.57), bx(0.2, 1.7, 0.2, 0x3e3024, 0, 0.8, 0.34), bx(0.2, 1.7, 0.2, 0x3e3024, 0, 0.8, -0.34), bx(1.4, 0.16, 1.0, 0x3e3024, 0, 0.08)]; for (let k = 0; k < 4; k++) o.push(bx(2.9, 0.11, 0.1, 0x6a5038, 0, 1.6, 0, 0, 0, (k / 4) * Math.PI)); return o; },
+      // 鐘模：泥做的外模，用鐵箍箍住
+      pipe: () => [paint(new THREE.LatheGeometry([[0, 2.3], [0.4, 2.2], [0.62, 1.7], [0.72, 1.0], [0.98, 0.3], [1.05, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 12), 0x8a6a50, 0, 0.2, 0), tor(0.7, 0.04, 0x3a3430, 0, 0, 0).rotateX(Math.PI / 2).translate(0, 1.4, 0), tor(0.92, 0.04, 0x3a3430, 0, 0, 0).rotateX(Math.PI / 2).translate(0, 0.72, 0), bx(2.3, 0.2, 2.3, 0x4a4038, 0, 0.1), cy(0.1, 0.16, 0.3, 8, 0x3a3430, 0, 2.6)],
       door: () => [bx(0.16, 2.7, 0.2, 0x8a8884, -0.75, 1.35), bx(0.16, 2.7, 0.2, 0x8a8884, 0.75, 1.35), bx(1.66, 0.16, 0.2, 0x8a8884, 0, 2.72), bx(1.3, 2.5, 0.07, 0xb8b6b0, 0.5, 1.28, 0.45, 0, -0.9), paint(new THREE.IcosahedronGeometry(0.07, 0), 0xe0a838, 0.2, 1.25, 0.95)],
       stair: () => Array.from({ length: 9 }, (_, k) => bx(1.6, 0.14, 0.5, 0xa8a6a2, 0, 0.3 + k * 0.42, 0.9 - k * 0.48)),
       chair: () => [bx(0.6, 0.07, 0.6, 0x9a9894, 0, 0.55), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => bx(0.06, 0.55, 0.06, 0x9a9894, x * 0.26, 0.27, z * 0.26))), bx(0.6, 0.8, 0.06, 0x9a9894, 0, 1.0, -0.28, -0.1)],
@@ -197,7 +192,7 @@ export class World {
   }
   private props() {
     const by = new Map<PropType, THREE.Matrix4[]>(), std = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
-    for (const p of this.b.props) { const l = by.get(p.type) ?? []; if (!l.length) by.set(p.type, l); l.push(this.mx(p.x, p.y, p.z, p.rot, p.s, p.type === 'grave' ? Math.sin(p.x * 3) * 0.1 : 0, p.type === 'grave' ? Math.sin(p.z * 5) * 0.12 : 0)); if (p.type === 'candle') this.flame(p.x, p.y + 0.62, p.z, 0.55); if (p.type === 'lantern') { const c = Math.cos(p.rot), q = Math.sin(p.rot); this.flame(p.x + c * 0.75 * p.s, p.y + 2.5 * p.s, p.z - q * 0.75 * p.s, 1.5, 0xff5a30); } if (p.type === 'crucible') { this.flame(p.x, p.y + 1.25, p.z, 2.1, 0xff6a20); this.b.torches.push({ x: p.x, y: p.y - 0.6, z: p.z }); } }
+    for (const p of this.b.props) { const l = by.get(p.type) ?? []; if (!l.length) by.set(p.type, l); l.push(this.mx(p.x, p.y, p.z, p.rot, p.s, p.type === 'grave' ? Math.sin(p.x * 3) * 0.1 : 0, p.type === 'grave' ? Math.sin(p.z * 5) * 0.12 : 0)); if (p.type === 'candle') this.flame(p.x, p.y + 0.62, p.z, 0.55); if (p.type === 'lantern') { const c = Math.cos(p.rot), q = Math.sin(p.rot); this.flame(p.x + c * 0.75 * p.s, p.y + 2.5 * p.s, p.z - q * 0.75 * p.s, 1.3, 0xffb050); } if (p.type === 'crucible') { this.flame(p.x, p.y + 1.25, p.z, 2.1, 0xff6a20); this.b.torches.push({ x: p.x, y: p.y - 0.6, z: p.z }); } }
     for (const [t, l] of by) this.inst(this.geo(t), l, std);
     const poles = this.b.torches.filter((t) => !by.get('crucible')?.some((m) => Math.abs(m.elements[12] - t.x) < 0.01 && Math.abs(m.elements[14] - t.z) < 0.01));
     const pole = mergeGeometries([paint(new THREE.CylinderGeometry(0.04, 0.06, 1.7, 6), 0x2c2620, 0, 0.85, 0), paint(new THREE.CylinderGeometry(0.2, 0.08, 0.28, 8, 1, true), 0x4a4038, 0, 1.75, 0), paint(new THREE.CylinderGeometry(0.02, 0.22, 0.1, 5), 0x2c2620, 0, 0.05, 0)]);
@@ -275,15 +270,10 @@ export class World {
       const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       const m = flat(0.16 + k * 0.16); m.side = THREE.DoubleSide; const o = new THREE.Mesh(q, m); o.renderOrder = -7 + k * 0.3; g.add(o);
     }
-    if (T.backdrop === 'forge' || T.backdrop === 'origin') {
+    if (T.backdrop === 'origin') {
       const t = new THREE.Group(), add = (o: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, ord = -4) => { const q = new THREE.Mesh(o, m); q.position.set(x, y, z); q.renderOrder = ord; t.add(q); return q; };
       const spr = (c: number, s: number, x: number, y: number, z: number, o: number) => { const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, transparent: true, opacity: o })); q.scale.setScalar(s); q.position.set(x, y, z); q.renderOrder = -6; t.add(q); };
-      if (T.backdrop === 'forge') {
-        // 巨大的煙囪與吊在半空、尚未鑄完的鐘
-        [[-70, 96, -190, 13], [-38, 128, -215, 16], [44, 112, -200, 14], [82, 84, -180, 11], [150, 100, -60, 14], [-160, 90, -40, 13]].forEach(([x, h, z, r]) => { add(new THREE.CylinderGeometry(r * 0.72, r, h, 12), flat(0.45), x, h / 2 - 10, z); add(new THREE.CylinderGeometry(r * 0.82, r * 0.82, 4, 12), flat(0.3), x, h - 14, z); spr(0xff5a1c, r * 5, x, h - 6, z, 0.6); });
-        const b = add(new THREE.LatheGeometry([[0, 9], [2, 8.8], [3.4, 6.5], [4, 2], [5.4, -1.5], [7, -3], [7, -4]].map(([x, y]) => new THREE.Vector2(x * 3.4, y * 3.4)), 20), new THREE.MeshBasicMaterial({ color: 0xff8a3a, fog: false }), 4, 74, -205, -3); b.rotation.z = -0.08; spr(0xff6a24, 150, 4, 72, -206, 0.5);
-        for (const s of [-1, 1]) add(new THREE.BoxGeometry(1.4, 60, 1.4), flat(0.5), 4 + s * 7, 130, -205);
-      } else {
+      {
         // 倒懸在天上的第一口鐘，以及圍繞它的碎片
         const dk = new THREE.MeshBasicMaterial({ color: mix(0.95), fog: false }), gold = new THREE.MeshBasicMaterial({ color: 0xe8c98a, fog: false });
         const pr = [[0, 9], [2, 8.8], [3.4, 6.5], [4, 2], [5.4, -1.5], [7, -3], [7, -4]].map(([x, y]) => new THREE.Vector2(x * 6.5, y * 6.5));
@@ -291,14 +281,19 @@ export class World {
         spr(0xfff0c8, 230, 0, 130, -204, 0.55);
         for (let i = 0; i < 26; i++) { const a = i * 2.39, r = 62 + (i % 7) * 11, q = add(new THREE.TetrahedronGeometry(2 + (i % 5) * 1.3), i % 4 ? dk : gold, Math.cos(a) * r, 118 + Math.sin(a) * r * 0.55, -190 + (i % 3) * 12, -3); q.rotation.set(i, i * 2, i * 3); }
       }
-      if (T.backdrop === 'origin') t.position.y = -72;
+      t.position.y = -72;
       g.add(t); g.position.set((this.def.w * CELL) / 2, 0, (this.def.h * CELL) / 2); this.group.add(g); return;
     }
-    const near = { bell: 0, spires: 1, void: 2, lake: 0 }[T.backdrop], Z = [-235, -175, -72][near], X = [26, -30, 0][near], S = [1, 1.05, 0.72][near], Y = [0, 0, -34][near];
+    const near = { bell: 0, spires: 1, void: 2, lake: 3, forge: 4 }[T.backdrop], Z = [-235, -175, -72, -150, -190][near], X = [26, -30, 0, 34, -24][near], S = [1, 1.05, 0.72, 1.1, 1][near], Y = [0, 0, -34, 26, 40][near];
     const dk = flat(0.5), md = flat(0.38), t = new THREE.Group(); t.position.set(X, Y, Z); t.scale.setScalar(S);
     const tb = (w: number, h: number, x: number, y: number, m = dk, rz = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), m); q.position.set(x, y, 0); q.rotation.z = rz; q.renderOrder = -4; t.add(q); };
     tb(22, 90, 0, 40); tb(26, 4, 0, 62, md); tb(5, 38, -11, 100); tb(5, 26, 11, 95); tb(6, 60, -18, 30, md); tb(6, 48, 18, 24, md); tb(24, 5, -2, 119, dk, 0.08); tb(9, 9, 15, 116, md, 0.7);
     for (const s of [-1, 1]) { const q = new THREE.Mesh(new THREE.ConeGeometry(4.5, 20, 6), dk); q.position.set(18 * s, s < 0 ? 70 : 58, 0); q.renderOrder = -4; t.add(q); }
+    if (T.backdrop === 'lake' || T.backdrop === 'forge') { const q = new THREE.Mesh(new THREE.ConeGeometry(62, 120, 9), flat(0.42)); q.position.set(0, -62, -8); q.renderOrder = -4.5; t.add(q); }
+    if (T.backdrop === 'forge') for (const [x, h, z, r] of [[-70, 70, -190, 11], [52, 84, -200, 12], [92, 60, -170, 9], [150, 76, -60, 12], [-160, 70, -40, 11]]) {
+      const q = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r, h, 10), flat(0.45)); q.position.set(x, h / 2 - 10, z); q.renderOrder = -4; g.add(q);
+      const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff6a24, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, transparent: true, opacity: 0.55 })); e.scale.setScalar(r * 5); e.position.set(x, h - 8, z); e.renderOrder = -6; g.add(e);
+    }
     const bellM = new THREE.MeshBasicMaterial({ color: new THREE.Color(T.sun).multiplyScalar(0.95), fog: false });
     const bell = new THREE.Mesh(new THREE.LatheGeometry([[0, 9], [2, 8.8], [3.4, 6.5], [4, 2], [5.4, -1.5], [7, -3], [7, -4]].map(([x, y]) => new THREE.Vector2(x, y)), 18), bellM); bell.position.y = 98; bell.rotation.z = 0.14; bell.renderOrder = -3; t.add(bell);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: T.sun, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, opacity: 0.55, transparent: true })); halo.scale.setScalar(120); halo.position.y = 98; halo.renderOrder = -6; t.add(halo);

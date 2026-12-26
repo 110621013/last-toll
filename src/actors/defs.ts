@@ -106,7 +106,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   gravedigger: {
     name: '歐恩', hp: 640, posture: 165, speed: 2.9, embers: 700, aggro: 99, keep: 3, hyper: true,
-    boss: { title: '掘墓者 歐恩', line: '「躺好……拜託你們，躺好……」', phase2: '「我已經……埋過你們了啊！」' },
+    boss: { title: '掘墓者 歐恩', line: '「小聲一點……她剛睡著。」', phase2: '「鐘不能響！一響，她就走了！」' },
     look: { scale: 1.62, bulk: 1.3, skin: 0x86806c, cloth: 0x3b3a30, armor: 0x5e5a50, trim: 0x7a6038, helm: 'hood', weapon: 'shovel', cape: 0x2e3028, eye: 0xffb050 },
     attacks: {
       swing: A({ swing: 'slashR', wind: 0.95, active: 0.2, recover: 0.75, dmg: 26, posture: 30, stamina: 30, range: 4.1, arc: 2.7, max: 4.6, lunge: 1.4, next: ['swing2', 0.7] }),
@@ -119,7 +119,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   severin: {
     name: '賽維爾', hp: 780, posture: 185, speed: 3.5, embers: 1100, aggro: 99, keep: 3.2, guard: 0.6, hyper: true,
-    boss: { title: '無旗騎士 賽維爾', line: '「旗已經折了。你還要我讓開嗎？」', phase2: '「那就讓這把火，替我們撤退。」' },
+    boss: { title: '無旗騎士 賽維爾', line: '「鐘未響，誰也不准上去。這是命令。」', phase2: '「我知道不會有人來了。……我一直都知道。」' },
     look: { scale: 1.32, bulk: 1.12, skin: 0x9a8872, cloth: 0x54241c, armor: 0x9aa0a8, trim: 0xc09a48, helm: 'horned', weapon: 'knight', shield: 'kite', cape: 0x7a261c, plate: true, eye: 0xff9a50 },
     attacks: {
       c1: A({ swing: 'slashR', wind: 0.75, active: 0.15, recover: 0.55, dmg: 24, posture: 24, stamina: 24, range: 3.1, arc: 2.3, max: 3.8, lunge: 1.3, weight: 1.6, next: ['c2', 0.85] }),
@@ -224,7 +224,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   // ───── 後三關的頭目 ─────
   moren: {
     name: '墨倫', hp: 1080, posture: 205, speed: 3.0, embers: 2200, aggro: 99, keep: 4.6, hyper: true,
-    boss: { title: '擺渡人 墨倫', line: '「還沒響……還沒響。誰都不准上船。」', phase2: '「你們聽見了嗎？沒有？那就再等。再等！」' },
+    boss: { title: '擺渡人 墨倫', line: '「鐘舌？沉了。她付過船錢了。」', phase2: '「船上還有位子。你也坐下來，一起等。」' },
     look: { scale: 1.7, bulk: 0.95, skin: 0x7c9088, cloth: 0x24383c, armor: 0x4c5c58, trim: 0x8a8a5c, helm: 'hood', weapon: 'oar', robe: true, cape: 0x1c2c30, eye: 0x8affea },
     attacks: {
       pole: A({ swing: 'slashR', wind: 1.0, active: 0.24, recover: 0.8, dmg: 30, posture: 32, stamina: 34, range: 5.0, arc: 2.5, max: 5.6, lunge: 1.0, weight: 1.2, next: ['pole2', 0.65] }),

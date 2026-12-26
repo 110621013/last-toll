@@ -14,16 +14,17 @@ import type { LevelDef } from './builder';
           出生點／鐘火
 */
 export const town: LevelDef = {
-  id: 'town', name: '溺鐘鎮', sub: '等船的人，忘了自己已經死了',
-  intro: ['你拉下鐘繩。鐘動了，卻沒有聲音。', '鐘舌不見了。伊蓮把它扔進了塔下的湖。', '湖底有座鎮，像一幅沒乾的水墨。那是別人的記憶，被水泡開了。', '鎮上的人還在排隊，等一艘七年沒開的渡船。'],
-  outro: ['墨倫的船槳漂走了。水面第一次平靜下來。', '「鐘舌不在湖裡。」他說。「當年鑄它的人，把它要回去了。」'],
-  w: 56, h: 60, wallTop: 6.5, wallMat: 'plaster', rough: 0, root: 46.2, exitText: '登上渡船',
+  id: 'town', name: '溺鐘鎮', sub: '午夜。等船的人忘了自己已經死了',
+  intro: ['大鐘沒有聲音，代價卻照樣收走了。', '你忘了老師的名字。只記得塔頂有一個人，手很冷。', '鐘舌沉在塔下的湖裡。湖邊的鎮，七年前就淹了。'],
+  outro: ['墨倫的船槳漂走了。水面第一次平靜下來。', '「她付了船錢，要我把鐘舌沉到最深的地方。」', '「可是當年鑄它的人來過，又把它撈走了。她說，那東西不能丟。」'],
+  w: 56, h: 60, wallTop: 6.5, wallMat: 'slate', rough: 0, root: 46.2, exitText: '敲響渡口的鐘，登船',
   theme: {
-    skyTop: 0x16282c, skyLow: 0x7f9a90, sun: 0xd8f0dc, sunPower: 2.6, sunDir: [-0.6, 0.55, 0.35],
-    fog: 0x5c7672, fogDensity: 0.02, hemiSky: 0x9cb8b4, hemiGround: 0x34403c, hemiPower: 2.3,
-    mote: 0xa8e0d0, grass: 0x5a7a5c, exposure: 1.2, backdrop: 'lake', style: 'ink',
+    fade: 0.68, trim: 'roof',
+    skyTop: 0x0e1a26, skyLow: 0x5f7f86, sun: 0xd8ecf0, sunPower: 3.3, sunDir: [-0.6, 0.6, 0.35],
+    fog: 0x44585e, fogDensity: 0.015, hemiSky: 0x98b0b8, hemiGround: 0x38403e, hemiPower: 2.2,
+    mote: 0xa8e0d8, grass: 0x5a6a54, exposure: 1.18, backdrop: 'lake',
   },
-  liquid: { y: -1.3, color: 0x1d4a4c, glow: 0 },
+  liquid: { y: -1.3, color: 0x1a3a44, glow: 0 },
   build(b) {
     b.pit(12, 0, 32, 17); b.pit(38, 38, 14, 6); b.pit(0, 0, 4, 60);
     b.floor(24, 52, 8, 6, 0, 'paving');
@@ -41,7 +42,7 @@ export const town: LevelDef = {
     b.floor(26, 15, 4, 3, 0, 'plank');            // 霧門
     b.floor(16, 2, 24, 13, 0, 'shallow');         // 渡口
     b.parapet({ x: 16, z: 2, w: 24, d: 13 }, 0.7, 'plank');
-    b.wall(25, 15, 1, 3, 3.5, 'plaster'); b.wall(30, 15, 1, 3, 3.5, 'plaster');
+    b.wall(25, 15, 1, 3, 3.5, 'slate'); b.wall(30, 15, 1, 3, 3.5, 'slate');
     b.floor(38, 32, 2, 3, 0, 'paving');
     b.floor(40, 28, 12, 10, 0, 'plank');          // 東碼頭
     b.pit(44, 31, 4, 3);
@@ -67,7 +68,7 @@ export const town: LevelDef = {
     b.item('t-shard', 'shard', 50.5, 15.2); b.item('t-emb', 'embers', 5.4, 22.6, 420); b.item('t-emb2', 'embers', 50.8, 29, 300); b.item('t-emb3', 'embers', 36.6, 38.6, 220);
     b.note(30.8, 55.8, '船票背面', '「船在鐘響後開。\n請耐心等候。」\n\n底下有人一天刻一筆，刻了兩千多筆。');
     b.note(12.4, 31, '鎮長的告示', '水漲上來那天，沒有人逃。\n大家說，鐘會響的，船會來的。\n於是我們排好隊，站在水裡等。');
-    b.note(31.6, 24.8, '撈屍人的筆記', '水底下冒泡的地方，別踩。\n紅燈籠飄過來，就把它打回去。\n螃蟹的正面是鐘，砍不動的。\n\n擺渡人會沉下去，看腳邊的圈，圈一停就滾開。');
+    b.note(31.6, 24.8, '撈屍人的筆記', '水底下冒泡的地方，別踩。\n燈籠飄過來，就把它打回去。\n螃蟹的正面是鐘，砍不動的。\n\n擺渡人會沉下去，看腳邊的圈，圈一停就滾開。');
 
     [[19.5, 29.5], [36.5, 29.5], [19.5, 36], [36.5, 36], [6, 15.2], [12.5, 15.2]].forEach(([x, z], i) => b.prop(i % 3 === 2 ? 'stump' : 'pillar', x, z, i));
     [[33, 34], [51, 33.6], [9.5, 36.6], [22, 9]].forEach(([x, z], i) => b.prop('boat', x, z, i * 1.3 + 0.4));

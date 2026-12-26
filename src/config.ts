@@ -26,6 +26,17 @@ export const PLAYER_ATTACKS = {
 } satisfies Record<string, PlayerAttack>;
 export type PlayerAttackName = keyof typeof PLAYER_ATTACKS;
 
+/**
+ * 難度。normal 就是原本的數值，改這裡不會動到招式表。
+ * 刻意不改前搖和閃光時間：同一招在每個難度的節奏都一樣，練起來的反應不會白費。
+ */
+export const DIFFICULTY = {
+  easy: { name: '簡易', text: '受到的傷害較低，敵人連段較少、間隔較長，也不會圍攻', dmg: 0.6, drain: 0.75, hp: 0.85, wait: 2.6, combo: 0.5, attackers: 1, phase2: 0.5, perfect: 0.08 },
+  normal: { name: '中等', text: '原本的難度', dmg: 1, drain: 1, hp: 1, wait: 1, combo: 1, attackers: 2, phase2: 0.5, perfect: 0 },
+  hard: { name: '困難', text: '傷害更高，敵人更耐打、連段更多，頭目提早進入第二階段', dmg: 1.4, drain: 1.2, hp: 1.2, wait: 0.3, combo: 1.35, attackers: 3, phase2: 0.7, perfect: 0 },
+} as const;
+export type Difficulty = keyof typeof DIFFICULTY;
+
 export const levelCost = (lv: number) => Math.round(90 + lv * 55 + lv * lv * 6);
 
 /** 用鍵盤轉視角的速度（弧度／秒），會再乘上靈敏度設定 */
@@ -37,6 +48,7 @@ export const KEYS = {
   roll: ['ShiftLeft'], jump: ['Space'], guard: ['KeyE', 'Mouse3'],
   lock: ['Mouse1', 'KeyQ'], heal: ['KeyR'], interact: ['KeyF'],
   light: ['Mouse0', 'KeyJ'], heavy: ['Mouse2', 'KeyK'],
+  menu: ['Tab'],
   camLeft: ['KeyU'], camRight: ['KeyI'],
 } as const;
 export type Action = keyof typeof KEYS;

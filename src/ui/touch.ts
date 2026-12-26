@@ -32,6 +32,7 @@ export class Touch {
       L.append(e);
     }
     const p = document.createElement('div'); p.className = 'tb menu'; p.textContent = '選單'; p.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (g.mode === 'play') g.pause(); }); L.append(p);
+    const q = document.createElement('div'); q.className = 'tb menu status'; q.textContent = '角色'; q.addEventListener('pointerdown', (e) => { e.stopPropagation(); g.status(); }); L.append(q);
     // 擋掉瀏覽器補發的滑鼠事件，否則點畫面會變成揮劍
     L.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 

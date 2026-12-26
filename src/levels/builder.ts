@@ -15,6 +15,10 @@ export interface Rect { x: number; z: number; w: number; d: number }
 export interface Theme {
   /** 畫風，預設寫實石材 */
   style?: ArtStyle;
+  /** 遠處褪成鉛筆線的程度 0～1，逐關增加 */
+  fade?: number;
+  /** 牆頂與牆面的建築樣式，預設扶壁與垛口 */
+  trim?: 'roof' | 'forge' | 'none';
   skyTop: number; skyLow: number; sun: number; sunPower: number; sunDir: [number, number, number];
   fog: number; fogDensity: number; hemiSky: number; hemiGround: number; hemiPower: number;
   mote: number; grass: number; exposure: number; backdrop: 'bell' | 'spires' | 'void' | 'lake' | 'forge' | 'origin';

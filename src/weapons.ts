@@ -42,7 +42,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     model: 'sword', shield: true, attacks: PLAYER_ATTACKS, guard: { chip: 0, stamina: 1, perfect: 0.18 }, standoff: 0.9,
   },
   shovel: {
-    name: '掘墓鏟', desc: '歐恩埋了一輩子的人，用的都是這把。', trait: '按住重擊可以蓄力，途中不易被打斷，落地會震開周圍的敵人。', weak: '出手慢，格擋會漏傷害。',
+    name: '掘墓鏟', desc: '歐恩用它埋了一輩子的人。最後一個，是他女兒。', trait: '按住重擊可以蓄力，途中不易被打斷，落地會震開周圍的敵人。', weak: '出手慢，格擋會漏傷害。',
     boss: 'gravedigger', bossName: '歐恩', model: 'shovel', leftHand: 0.42, guard: { chip: 0.2, stamina: 1.25, perfect: 0.16 }, standoff: 1.1, charge: { time: 0.8, mul: 1.75 }, quake: { r: 3.6, k: 0.5 }, armor: 40,
     attacks: atk({
       light1: ['slashR', 0.29, 0.15, 0.44, 30, 25, 18, 2.9, 2.5, 0.7, 2.6], light2: ['slashL', 0.27, 0.15, 0.44, 31, 25, 18, 2.9, 2.5, 0.7, 2.6], light3: ['overhead', 0.38, 0.13, 0.58, 46, 38, 23, 3.0, 1.5, 0.9, 3.6],
@@ -50,7 +50,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     }),
   },
   longsword: {
-    name: '無旗長劍', desc: '賽維爾折斷了旗，只留下這把劍。', trait: '完美格擋的時間較長，成功後 4 秒內的下一擊大幅強化。', weak: '沒有盾，普通格擋會漏掉三成傷害。',
+    name: '無旗長劍', desc: '賽維爾折斷了旗，只留下這把劍守門。', trait: '完美格擋的時間較長，成功後 4 秒內的下一擊大幅強化。', weak: '沒有盾，普通格擋會漏掉三成傷害。',
     boss: 'severin', bossName: '賽維爾', model: 'knight', leftHand: -0.13, guard: { chip: 0.3, stamina: 1.35, perfect: 0.27 }, standoff: 1.1, special: 'riposte',
     attacks: atk({
       light1: ['slashR', 0.15, 0.12, 0.33, 19, 13, 12, 2.7, 2.4, 0.8, 1.5], light2: ['slashL', 0.14, 0.12, 0.33, 19, 13, 12, 2.7, 2.4, 0.8, 1.5], light3: ['thrust', 0.2, 0.12, 0.44, 28, 20, 15, 3.2, 0.9, 1.3, 2.4],
@@ -66,7 +66,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     }),
   },
   oar: {
-    name: '擺渡長槳', desc: '墨倫撐了七年，沒有載到任何人。', trait: '攻擊距離最長，一次掃到一整片。跳躍攻擊特別重，落地帶起水浪。', weak: '敵人貼得太近時，傷害只剩六成。',
+    name: '擺渡長槳', desc: '墨倫握了七年，一次也沒有划出去。', trait: '攻擊距離最長，一次掃到一整片。跳躍攻擊特別重，落地帶起水浪。', weak: '敵人貼得太近時，傷害只剩六成。',
     boss: 'moren', bossName: '墨倫', model: 'oar', leftHand: 0.45, guard: { chip: 0.25, stamina: 1.2, perfect: 0.16 }, standoff: 2.0, close: { d: 1.15, mul: 0.6 },
     attacks: atk({
       light1: ['slashR', 0.25, 0.15, 0.42, 27, 19, 16, 3.7, 2.9, 0.4, 2.8], light2: ['slashL', 0.24, 0.15, 0.42, 27, 19, 16, 3.7, 2.9, 0.4, 2.8], light3: ['thrust', 0.28, 0.13, 0.5, 35, 26, 18, 4.3, 0.8, 0.8, 3.6],
@@ -74,7 +74,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     }),
   },
   hammer: {
-    name: '熔心鎚', desc: '赫爾嘉鑄鐘的鎚，心還是燙的。', trait: '每次命中都會升溫，越燙傷害越高。熱度過六成時，重擊會把熱度炸開。', weak: '燒到滿還不放掉，會炸傷自己。',
+    name: '熔心鎚', desc: '赫爾嘉鑄鐘的鎚。每個名字，她都記得。', trait: '每次命中都會升溫，越燙傷害越高。熱度過六成時，重擊會把熱度炸開。', weak: '燒到滿還不放掉，會炸傷自己。',
     boss: 'helga', bossName: '赫爾嘉', model: 'hammer', leftHand: 0.4, guard: { chip: 0.2, stamina: 1.25, perfect: 0.16 }, standoff: 1.1, armor: 34, special: 'heat',
     attacks: atk({
       light1: ['slashR', 0.3, 0.15, 0.46, 26, 25, 18, 2.7, 2.4, 0.7, 3], light2: ['slashL', 0.28, 0.15, 0.46, 27, 25, 18, 2.7, 2.4, 0.7, 3], light3: ['overhead', 0.4, 0.13, 0.6, 38, 38, 23, 2.8, 1.5, 0.9, 4],
@@ -105,10 +105,12 @@ export const RUNE_IDS = Object.keys(RUNES) as RuneId[];
 export const RUNE_SLOTS = 2;
 
 /** 取得與否直接看存檔原有的頭目與道具紀錄，不另外存一份，舊存檔才不會對不上 */
-export const ownsWeapon = (s: SaveData, id: WeaponId) => !WEAPONS[id].boss || s.bosses.includes(WEAPONS[id].boss!) || s.level >= WEAPON_IDS.indexOf(id);
-export const ownsRune = (s: SaveData, id: RuneId) => s.taken.includes(id);
+export const ownsWeapon = (s: SaveData, id: WeaponId) => !!s.cheat || !WEAPONS[id].boss || s.bosses.includes(WEAPONS[id].boss!) || s.level >= WEAPON_IDS.indexOf(id);
+export const ownsRune = (s: SaveData, id: RuneId) => !!s.cheat || s.taken.includes(id);
+/** 可刻的數量，作弊模式不限 */
+export const runeSlots = (s: SaveData) => (s.cheat ? RUNE_IDS.length : RUNE_SLOTS);
 export const equipped = (s: SaveData): WeaponId => (s.weapon && Object.hasOwn(WEAPONS, s.weapon) && ownsWeapon(s, s.weapon) ? s.weapon : 'sword');
-export const inscribed = (s: SaveData, id: WeaponId): RuneId[] => (s.runes?.[id] ?? []).filter((r) => Object.hasOwn(RUNES, r) && ownsRune(s, r)).slice(0, RUNE_SLOTS);
+export const inscribed = (s: SaveData, id: WeaponId): RuneId[] => (s.runes?.[id] ?? []).filter((r) => Object.hasOwn(RUNES, r) && ownsRune(s, r)).slice(0, runeSlots(s));
 export function bonus(s: SaveData): Bonus {
   const o: Bonus = { atk: 0, heavy: 0, jump: 0, crit: 0, posture: 0, hp: 0, stamina: 0, regen: 0, guard: 0, roll: 0, heal: 0, embers: 0 };
   for (const r of inscribed(s, equipped(s))) for (const [k, v] of Object.entries(RUNES[r].b)) o[k as keyof Bonus] += v;
@@ -117,7 +119,7 @@ export function bonus(s: SaveData): Bonus {
 /** 刻上或抹去；刻滿時不動作並回傳 false */
 export function toggleRune(s: SaveData, id: WeaponId, r: RuneId): boolean {
   const cur = inscribed(s, id);
-  if (!cur.includes(r) && (cur.length >= RUNE_SLOTS || !ownsRune(s, r))) return false;
+  if (!cur.includes(r) && (cur.length >= runeSlots(s) || !ownsRune(s, r))) return false;
   (s.runes ??= {})[id] = cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r];
   return true;
 }

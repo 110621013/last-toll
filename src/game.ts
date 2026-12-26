@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Enemy } from './actors/enemy';
 import { Player } from './actors/player';
 import { CameraRig } from './camera';
-import { levelCost } from './config';
+import { DIFFICULTY, levelCost } from './config';
 import { Audio } from './core/audio';
 import { Input } from './core/input';
 import { angDiff } from './core/math';
@@ -18,7 +18,7 @@ import { StylePass } from './style';
 import { Hazards } from './hazards';
 import { LEVELS } from './levels';
 import { Touch } from './ui/touch';
-import { UI } from './ui/ui';
+import { UI, keyName } from './ui/ui';
 import type { Spawn } from './levels/builder';
 import { CELL } from './world/grid';
 import { World } from './world/world';
@@ -52,8 +52,10 @@ export class Game {
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (e.code === 'Escape' && this.mode === 'play') { if (!document.pointerLockElement) this.pause(); return; }
-      // Esc 退出目前的面板；面板由互動鍵打開的，再按一次也會關
-      const leave = e.code === 'Escape' || (this.mode === 'panel' && this.input.keys.interact.includes(e.code));
+      const menu = this.input.keys.menu.includes(e.code);
+      if (menu && this.mode === 'play') { e.preventDefault(); this.status(); return; }
+      // Esc 退出目前的面板；用互動鍵或角色鍵打開的，再按一次也會關
+      const leave = e.code === 'Escape' || (this.mode === 'panel' && (menu || this.input.keys.interact.includes(e.code)));
       if (leave && this.ui.escape && performance.now() - this.panelAt > 250) { e.preventDefault(); this.ui.escape(); }
     });
   }
@@ -79,17 +81,19 @@ export class Game {
     const up = upgradeSave(this.save);
     if (up) { backupSave(this.save); this.save = up.save; writeSave(this.save); }
     this.player.equip(); this.load(this.save.level); this.enter();
-    if (up && (up.weapons || up.runes)) this.ui.toast(`進度已沿用，補上 ${up.weapons} 把武器、${up.runes} 枚符文。在鐘火可以更換`);
+    if (up && (up.weapons || up.runes)) this.ui.toast(`進度已沿用，補上 ${up.weapons} 把武器、${up.runes} 枚符文。按 ${keyName(this.input.keys.menu[0] ?? '')} 可以更換`);
   }
   private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience(d.root); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
   resume() { if (this.mode === 'busy') return; if (this.player.state === 'rest') this.player.stand(); this.ui.close(); this.mode = 'play'; this.input.clear(); this.input.enabled = true; this.grab(); }
   private grab() { if (this.noLock) return; try { const r = this.input.el.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(() => { /* 瀏覽器限制重新鎖定的間隔，點一下畫面即可 */ }); } catch { /* 同上 */ } }
   pause() { this.mode = 'pause'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); this.ui.pause(); }
+  /** 角色頁：遊戲暫停，可看數值、換武器、改銘刻 */
+  status() { if (this.mode !== 'play' || this.player.dead) return; this.audio.play('ui'); this.panel(() => this.ui.arms(() => this.resume())); }
   private panel(f: () => void) { this.mode = 'panel'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); f(); if (!this.noLock) document.exitPointerLock?.(); }
 
   load(i: number) {
     this.world?.dispose(); this.fx.clear(); this.hazards.clear(); this.stain?.o.removeFromParent(); this.stain = undefined;
-    const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high'); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
+    const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high'); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art, d.theme.fade ?? 0); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
     this.flow = new Int16Array(d.w * d.h);
     for (const g of this.world.gates) if (this.save.opened.includes(g.def.id)) this.world.openGate(g, true);
     for (const [id, o] of this.world.items) if (this.save.taken.includes(id)) o.visible = false;
@@ -107,6 +111,8 @@ export class Game {
   }
 
   // ───── 戰鬥輔助 ─────
+  /** 目前難度的倍率，切換後立即生效 */
+  get diff() { return DIFFICULTY[this.settings.difficulty] ?? DIFFICULTY.normal; }
   observe(act: string) { for (const e of this.enemies) e.observe(act); }
   private born: Enemy[] = [];
   /** 戰鬥中途加入的敵人，下一步才生效，避免更新迴圈中改動清單 */
@@ -119,7 +125,7 @@ export class Game {
     this.save.embers += Math.round(e.def.embers * (1 + this.player.bonus.embers)); this.audio.play('crit', 0.5);
     if (!e.isBoss) return;
     this.save.bosses.push(e.spawn.type); this.bossFight = false; this.audio.boss(false); this.hazards.clear(); this.world.lockArena(false); this.world.fog.visible = false; this.world.exit.visible = true; writeSave(this.save);
-    const won = WEAPON_IDS.find((w) => WEAPONS[w].boss === e.spawn.type); if (won) this.ui.toast(`獲得武器：${WEAPONS[won].name}。在鐘火可以更換`);
+    const won = WEAPON_IDS.find((w) => WEAPONS[w].boss === e.spawn.type); if (won) this.ui.toast(`獲得武器：${WEAPONS[won].name}。在角色頁更換`);
     this.slow(1.2, 0.25); this.audio.play('bell'); this.ui.showBanner('win', '鐘聲歸位', e.def.boss!.title, 4.5);
     const g = this.gen; setTimeout(() => { if (g === this.gen) this.ui.lines(this.world.def.outro, 4.2); }, 4200);
   }
@@ -136,9 +142,11 @@ export class Game {
     const { yaw } = this.player, at = this.player.pos.clone(), cy = this.cam.yaw; this.audio.play('rest');
     this.respawn(); this.player.pos.copy(at); this.player.yaw = yaw; this.cam.snap(cy); this.player.rest(); writeSave(this.save); this.ui.bonfire(true);
   }
-  /** 換武器或改銘刻，都在鐘火進行 */
+  /** 換武器或改銘刻，在鐘火或角色頁進行 */
   equip(id: WeaponId) { this.save.weapon = id; this.player.equip(); this.audio.play('block', 0.5); writeSave(this.save); }
   inscribe(id: WeaponId, r: RuneId) { if (!toggleRune(this.save, id, r)) return false; this.player.applyStats(); this.audio.play('pickup'); writeSave(this.save); return true; }
+  /** 作弊用：直接增減能力，不花餘燼 */
+  cheatStat(k: 'vig' | 'end' | 'str', n: number) { if (!this.save.cheat) return; const d = Math.max(-this.save[k], n); this.save[k] += d; this.save.lv = Math.max(1, this.save.lv + d); this.player.applyStats(); this.player.hp = this.player.maxHp; writeSave(this.save); }
   levelUp(k: 'vig' | 'end' | 'str') { const c = levelCost(this.save.lv); if (this.save.embers < c) return; this.save.embers -= c; this.save.lv++; this.save[k]++; const hp = this.player.maxHp; this.player.applyStats(); this.player.hp += this.player.maxHp - hp; this.audio.play('pickup'); writeSave(this.save); }
 
   private nextLevel() {
@@ -146,7 +154,7 @@ export class Game {
     setTimeout(() => {
       if (g !== this.gen) return;
       if (this.save.level + 1 < LEVELS.length) { this.save.level++; writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
-      this.panel(() => this.ui.crawl('殘鐘', ['你把鐘舌掛了回去，握住鐘繩。', '第一聲，墓園裡的人躺下了，城砦上的人放下了矛。', '第二聲，湖上開走了一艘船。', '第三聲，你等著忘記些什麼。', '可是什麼也沒有少。', '塔頂上，伊蓮忽然抬起頭，喊了你的名字。'], '回到標題', () => { writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
+      this.panel(() => this.ui.crawl('殘鐘', ['你把鐘舌掛了回去，握住鐘繩。這一次，它響了。', '山是青的，瓦是紅的。顏色一筆一筆回到原來的地方。', '墓園裡，歐恩在那座小小的墓前，說了再見。', '你等著忘記些什麼。可是什麼也沒有少。', '第一個守鐘人把名字拿回去了，鐘不再需要別人的。', '天亮的時候，塔頂有人探出頭來，對你笑，喊了你的名字。'], '回到標題', () => { writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
     }, 1400);
   }
 
@@ -162,7 +170,7 @@ export class Game {
     for (const i of b.items) if (!this.save.taken.includes(i.id)) near(i.x, i.z, '拾取', () => {
       this.save.taken.push(i.id); this.world.items.get(i.id)!.visible = false; this.audio.play('pickup');
       if (i.kind === 'shard') { this.save.shards++; this.player.flasks++; } else if (i.kind === 'stone') this.save.stones++; else if (i.kind === 'embers') this.save.embers += i.amount;
-      this.player.applyStats(); const rune = i.kind === 'rune' ? RUNES[i.id as RuneId] : null; this.ui.toast(rune ? `符文「${rune.ch}」：${rune.text}。在鐘火刻到武器上` : ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
+      this.player.applyStats(); const rune = i.kind === 'rune' ? RUNES[i.id as RuneId] : null; this.ui.toast(rune ? `符文「${rune.ch}」：${rune.text}。在角色頁刻到武器上` : ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
     });
     if (this.stain) { const s = this.stain; near(s.x, s.z, '取回餘燼', () => { this.save.embers += s.n; s.o.removeFromParent(); this.stain = undefined; this.audio.play('pickup'); this.ui.toast(`取回餘燼 +${s.n}`); writeSave(this.save); }); }
     for (const g of this.world.gates) if (!g.open) {

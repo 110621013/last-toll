@@ -43,6 +43,8 @@ export class Player {
   equip() {
     const id = equipped(this.g.save); this.heat = this.edge = this.chargeT = 0;
     if (id !== this.weaponId) {
+      // 揮到一半換武器：這一擊取消
+      if (this.state === 'attack' || this.state === 'riposte') this.set('move');
       this.weaponId = id; this.weapon = WEAPONS[id]; const old = this.rig; this.rig = new Rig(lookOf(this.weapon)); this.rig.base = baseOf(this.weapon);
       this.rig.root.position.copy(old.root.position); this.rig.root.rotation.copy(old.root.rotation); old.dispose(); this.g.scene.add(this.rig.root); this.rig.pose(this.state === 'rest' ? POSES.rest : {}, 1, 20);
     }
@@ -284,15 +286,15 @@ export class Player {
     } else if (ground > PIT_Y) this.safe.copy(this.pos);
   }
 
-  receive(h: Hit): 'miss' | 'hit' | 'blocked' | 'perfect' {
-    const g = this.g;
+  receive(q: Hit): 'miss' | 'hit' | 'blocked' | 'perfect' {
+    const g = this.g, D = g.diff, h = { ...q, dmg: q.dmg * D.dmg, posture: q.posture * D.drain, stamina: q.stamina * D.drain };
     if (this.dead || this.invuln > 0 || this.state === 'riposte' || this.state === 'rest') return 'miss';
     if (this.state === 'roll' && this.t > P.rollIFrame[0] && this.t < P.rollIFrame[1]) return 'miss';
     const a = Math.atan2(h.x - this.pos.x, h.z - this.pos.z), front = Math.abs(angDiff(this.yaw, a)) < P.guardArc;
     const sp = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.55, 1.2, Math.cos(a) * 0.55));
     if (this.guarding && front && !h.unblockable) {
       this.guardFlash = 0.16; this.counterT = P.counterWindow;
-      if (this.guardT < this.weapon.guard.perfect) {
+      if (this.guardT < this.weapon.guard.perfect + D.perfect) {
         if (this.weapon.special === 'riposte') this.edge = SPECIAL.riposte.time;
         g.audio.play('perfect'); g.fx.burst(sp, 40, 0xffd890, 7, 0.07, 0.45); g.stop(0.09); g.slow(0.35, 0.22); g.cam.shake(0.15); this.stamina = Math.min(this.maxStamina, this.stamina + 12);
         this.posture = Math.max(0, this.posture - 15); return 'perfect';
@@ -306,7 +308,7 @@ export class Player {
     this.hurt(h.dmg); g.audio.play('hurt'); g.cam.shake(0.32); g.stop(0.06); g.fx.burst(sp, 22, 0xc03020, 4, 0.09, 0.5); this.rig.flash(0xff4030, 0.15);
     this.vel.set(-Math.sin(a) * h.knock, this.vel.y, -Math.cos(a) * h.knock);
     // 重攻擊的霸體：扛住小怪的攻擊把劍揮完
-    const armor = this.state === 'attack' && ['heavy', 'counter'].includes(this.atkName) && this.t > P.armorFrom && this.t < this.atk!.wind + this.atk!.active && h.posture < (this.weapon.armor ?? P.armorMax) && !h.unblockable;
+    const armor = this.state === 'attack' && ['heavy', 'counter'].includes(this.atkName) && this.t > P.armorFrom && this.t < this.atk!.wind + this.atk!.active && q.posture < (this.weapon.armor ?? P.armorMax) && !h.unblockable;
     if (armor && !this.dead) { this.vel.set(0, this.vel.y, 0); this.addPosture(h.posture); this.invuln = Math.max(this.invuln, 0.2); }
     else if (!this.dead) { if (this.state !== 'broken') { this.set('stagger'); this.addPosture(h.posture); } this.invuln = Math.max(this.invuln, 0.3); }
     return 'hit';

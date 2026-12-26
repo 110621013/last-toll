@@ -137,7 +137,7 @@ export class Hazards {
       if (z.done && z.linger > 0) {
         z.linger -= dt; z.tick -= dt; const [ring, fill] = z.m.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]; fill.material.opacity = Math.min(0.6, z.linger) * (0.8 + Math.sin(z.t * 9) * 0.2); ring.material.opacity = Math.min(0.5, z.linger);
         if (Math.random() < dt * 14) g.fx.burst(new THREE.Vector3(z.x + (Math.random() - 0.5) * z.r * 1.6, z.m.position.y, z.z + (Math.random() - 0.5) * z.r * 1.6), 1, z.c, 0.4, 0.16, 0.8, 1.2);
-        if (z.tick <= 0 && p.grounded && Math.hypot(p.pos.x - z.x, p.pos.z - z.z) < z.r && !p.dead && p.state !== 'roll') { z.tick = 0.5; p.hurt(7); g.audio.play('hurt', 0.5); p.rig.flash(0xff6030, 0.1); }
+        if (z.tick <= 0 && p.grounded && Math.hypot(p.pos.x - z.x, p.pos.z - z.z) < z.r && !p.dead && p.state !== 'roll') { z.tick = 0.5; p.hurt(7 * g.diff.dmg); g.audio.play('hurt', 0.5); p.rig.flash(0xff6030, 0.1); }
         return true;
       }
       if (z.t < z.delay + 0.15) return true; this.kill(z.m); return false;

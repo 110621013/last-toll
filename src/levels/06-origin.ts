@@ -14,14 +14,14 @@ import type { LevelDef } from './builder';
   四周都是虛空，沒有欄杆。
 */
 export const origin: LevelDef = {
-  id: 'origin', name: '初鳴之地', sub: '這裡沒有名字，也沒有聲音',
-  intro: ['往下走了很久，最後只剩一張白紙。有人畫了一半，忘了後面是什麼。', '第一口鐘在這裡敲響。從那以後，所有被鐘換走的記憶，都落在這片灰上。', '有人把它們一片一片撿起來，抱在懷裡，不敢放下。'],
-  outro: ['他終於放下了劍。你把鐘舌上的名字唸給他聽。', '他愣了很久。「……對。」他說。「那是我。」'],
-  w: 60, h: 64, wallTop: 0, wallMat: 'blank', rough: 0, root: 32.7, exitText: '敲響最後的鐘',
+  id: 'origin', name: '初鳴之地', sub: '黎明。被拿走的記憶，都落在這裡',
+  intro: ['第五聲。你忘了自己的名字。', '於是世界只剩下線條，像有人畫了一半，忘了後面是什麼。', '被鐘拿走的記憶都落在這裡。有人替大家一片一片收著，一個也不敢丟。'],
+  outro: ['他終於放下了劍。你把鐘舌上的名字唸給他聽。', '他愣了很久。「……對。」他說。「那是我。」', '「那麼，這些也該還給你們了。」'],
+  w: 60, h: 64, wallTop: 0, wallMat: 'blank', rough: 0, root: 32.7, exitText: '裝上鐘舌，敲最後一聲',
   theme: {
     skyTop: 0x7c8694, skyLow: 0xe2d8c6, sun: 0xfff2d8, sunPower: 3.2, sunDir: [-0.45, 0.6, -0.4],
     fog: 0xb4afa6, fogDensity: 0.011, hemiSky: 0xe0e4ea, hemiGround: 0x9a9288, hemiPower: 1.7,
-    mote: 0xfff0c8, grass: 0xcfc4a8, exposure: 1.02, backdrop: 'origin', style: 'sketch',
+    mote: 0xfff0c8, grass: 0xcfc4a8, exposure: 1.02, backdrop: 'origin', style: 'sketch', trim: 'none',
   },
   build(b) {
     b.pit(0, 0, 60, 64);
@@ -64,7 +64,7 @@ export const origin: LevelDef = {
     b.rune('r-life', 5.2, 21.4); b.rune('r-end', 51, 48.4);
     b.item('o-stone', 'stone', 54.8, 21.4); b.item('o-emb', 'embers', 5.4, 48.6, 700); b.item('o-emb2', 'embers', 11.6, 21.2, 600); b.item('o-emb3', 'embers', 54.6, 48.8, 600);
     b.note(32.8, 59.6, '灰裡的字', '「請問，有人看見我的名字嗎？\n我記得它很短。\n我母親叫起來很好聽。」');
-    b.note(38.6, 39.6, '一片記憶', '一個孩子站在鐘樓底下，仰著頭。\n有人從上面探出來，對他笑，喊了他一聲。\n\n聲音的部分，已經不見了。');
+    b.note(38.6, 39.6, '一片記憶', '一個孩子站在鐘樓底下，仰著頭。\n有人從上面探出來，對他笑，喊了他一聲。\n\n聲音的部分，已經不見了。\n那個孩子，看起來有點像你。');
     b.note(34.8, 27.4, '不知道是誰刻的', '沒有臉的那些，別把背對著他們。\n鐘會替同伴擋刀，先打碎它。\n\n至於他。他會用你的劍法，因為那本來就是他教的。\n他停下來、劍尖垂地的時候，千萬別出手。\n他會想起所有替他敲過鐘的人。');
 
     [[22, 40], [38, 40], [22, 51], [38, 51], [25, 23], [35, 28], [5.4, 39.4], [11, 39.4], [49.4, 39.4], [49.4, 21.4], [5.4, 28.6]].forEach(([x, z], i) => b.prop(i % 3 === 1 ? 'stump' : 'pillar', x, z, i, 0.95));

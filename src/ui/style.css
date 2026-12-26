@@ -110,12 +110,19 @@ body[data-art=sketch] .embers { background: rgba(10,10,14,.55); padding-right: 1
 /* ── 武器 ── */
 .heat { height: 7px; } .heat i { background: linear-gradient(90deg, #8a2a12, #ff7a2a); } .heat.hot { box-shadow: 0 0 10px #ff6a20; }
 .mk { color: #ffd070; font-size: 13px; line-height: 1; margin-top: 4px; letter-spacing: 3px; text-shadow: 0 0 6px #000, 0 0 3px #000; min-height: 13px; }
-.arms { display: grid; grid-template-columns: 170px 1fr; gap: 28px; }
+.card.full { width: min(1060px, 95vw); }
+.arms { display: grid; grid-template-columns: 190px 170px 1fr; gap: 32px; }
+.arms .info { padding-top: 6px; }
+.arms .stats { gap: 0; margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; } .arms .stats > * { padding: 5px 0; border-bottom: 1px solid rgba(236,228,208,.1); } .arms .stats dt { color: var(--dim); } .arms .stats dd { text-align: right; }
 .arms .list { display: grid; gap: 7px; align-content: start; }
 .arms .list button { text-align: left; padding: 8px 14px; } .arms small { display: block; font-size: 13px; color: var(--dim); }
 .arms .sel { border-color: var(--gold); background: rgba(216,180,104,.16); }
 .arms h3 { font-weight: 500; font-size: 19px; margin-bottom: 6px; } .arms p { font-size: 15px; line-height: 1.7; color: var(--dim); }
 .arms dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 20px; font-size: 15px; line-height: 1.65; } .arms dt { color: var(--gold); } .arms dd { margin: 0; }
 .runes { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; } .runes button { text-align: left; padding: 7px 12px; font-size: 14px; } .runes b { color: #7fe8d0; font-size: 17px; font-weight: 500; margin-right: 9px; }
-.is-touch .arms { grid-template-columns: 132px 1fr; gap: 16px; } .is-touch .arms .list button { padding: 5px 10px; font-size: 14px; }
+.tb.menu.status { right: calc(78px + env(safe-area-inset-right)); }
+.is-touch .embers { right: calc(146px + env(safe-area-inset-right)); }
+.is-touch .arms { grid-template-columns: 138px 118px 1fr; gap: 16px; } .is-touch .arms .stats { font-size: 13px; } .is-touch .arms .stats > * { padding: 2px 0; } .is-touch .arms .list button { padding: 5px 10px; font-size: 14px; }
 @media (max-width: 700px) { .runes { grid-template-columns: 1fr; } }
+
+.cheat { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; font-size: 15px; margin-bottom: 10px; } .cheat button { padding: 3px 8px; margin-left: 4px; font-size: 13px; }

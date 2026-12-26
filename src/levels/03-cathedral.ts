@@ -11,12 +11,13 @@ import type { LevelDef } from './builder';
               出生點／鐘火
 */
 export const cathedral: LevelDef = {
-  id: 'cathedral', name: '無聲聖堂', sub: '敲鐘的人在上面等你',
-  intro: ['聖堂裡沒有風，也沒有回音。', '每一聲鐘響，都要用敲鐘人的一段記憶來換。', '她只是不想再忘記了。'],
-  outro: ['伊蓮放開鐘繩。她看著你，像是第一次見到你。', '「換你了。不過……你敲不響的。」'],
+  id: 'cathedral', name: '無聲聖堂', sub: '入夜。敲鐘的人在上面等你',
+  intro: ['第二聲。士兵們放下了矛。', '你忘了家裡有幾個人。樹影的邊緣，看起來像用筆畫的。', '停鐘的人就在塔頂。她是教你敲鐘的老師。'],
+  outro: ['伊蓮放開鐘繩。她看著你，像是第一次見到你。', '「那年輪到你了。你才八歲，敲一聲，就要忘掉一個人。」', '「所以我把鐘停了。你敲不響它的，鐘舌不在這裡。」'],
   exitText: '拉下鐘繩',
   w: 52, h: 64, wallTop: 9, wallMat: 'marble', rough: 0,
   theme: {
+    fade: 0.5,
     skyTop: 0x0c1220, skyLow: 0x66748a, sun: 0xdbe4f4, sunPower: 3.4, sunDir: [0.35, 0.7, 0.45],
     fog: 0x465064, fogDensity: 0.014, hemiSky: 0x9ea9bc, hemiGround: 0x3a3a40, hemiPower: 2.2,
     mote: 0x9fc4ff, grass: 0x4d5a62, exposure: 1.2, backdrop: 'void',
@@ -61,7 +62,7 @@ export const cathedral: LevelDef = {
     b.item('c-stone', 'stone', 44.5, 23.5); b.item('c-shard', 'shard', 7, 41.5); b.item('c-emb', 'embers', 33, 54.6, 300); b.item('c-emb2', 'embers', 7, 25, 350);
     b.note(28.8, 57.4, '獻鐘的銘文', '「鐘為死者而鳴。\n代價由生者支付。」');
     b.note(33, 38, '伊蓮的筆記 · 其一', '第四十一聲。我忘了母親的臉。\n第九十聲。我忘了自己是哪裡人。\n今天早上，有個孩子叫我老師。\n我對他笑了笑，什麼也想不起來。');
-    b.note(39.4, 32.6, '伊蓮的筆記 · 其二', '他還小，不該接下這條鐘繩。\n所以我把鐘停了。\n讓死者等一等吧。讓那孩子多記得一點。\n\n鐘波貼著地面過來時，要跳。');
+    b.note(39.4, 32.6, '伊蓮的筆記 · 其二', '明天就輪到那孩子了。\n掘墓的來求我別敲，我答應他了。\n我請城砦的人守住路，請渡口的人把鐘舌沉到湖裡。\n讓死者等一等吧。讓那孩子多記得一點。\n\n鐘波貼著地面過來時，要跳。');
 
     for (let z = 38; z <= 54; z += 4) { b.prop('pillar', 20, z, 0, 1.25); b.prop('pillar', 32, z, 0, 1.25); }
     for (let z = 40; z <= 52; z += 3) { b.prop('pew', 23, z, 0, 1); b.prop('pew', 29, z, 0, 1); }

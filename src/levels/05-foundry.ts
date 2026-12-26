@@ -14,14 +14,15 @@ import type { LevelDef } from './builder';
        出生點／鐘火
 */
 export const foundry: LevelDef = {
-  id: 'foundry', name: '鑄鐘坑', sub: '每一口鐘裡，都熔著一個名字',
-  intro: ['渡船靠岸的地方，土是熱的。這裡的一切都像用刀刻出來的，又黑又硬。', '最早的鐘在這裡鑄成。鑄鐘要銅、要錫，還要一個人的名字。', '名字燒掉了，鐘才會有聲音。'],
-  outro: ['赫爾嘉鬆開手，鐘舌落在你腳邊，還燙著。', '「上面刻的是第一個守鐘人的名字。」她說。「拿去還他吧。他等得最久。」'],
-  w: 56, h: 62, wallTop: 13, wallMat: 'iron', rough: 0, root: 36.7, exitText: '帶著鐘舌往下走',
+  id: 'foundry', name: '鑄鐘坑', sub: '天快亮了。每一口鐘裡都熔著一個名字',
+  intro: ['第四聲。船載著他們走了，沒有人回頭。', '你忘了自己為什麼要敲鐘。手還記得。', '鑄鐘的人住在山腹裡。她的爐子，七年沒有熄過。'],
+  outro: ['赫爾嘉鬆開手，鐘舌落在你腳邊，還燙著。', '「鐘要會響，得熔進一個人的名字。第一口鐘用的，是第一個守鐘人的。」', '「名字刻在上面。拿去還他吧，他等得最久。」'],
+  w: 56, h: 62, wallTop: 13, wallMat: 'soot', rough: 0, root: 36.7, exitText: '敲響爐邊的鐘，帶走鐘舌',
   theme: {
-    skyTop: 0x17151a, skyLow: 0x7a4a34, sun: 0xffd8b4, sunPower: 3.0, sunDir: [0.5, 0.7, 0.3],
-    fog: 0x4c3a36, fogDensity: 0.014, hemiSky: 0xb8b0b4, hemiGround: 0x5c4034, hemiPower: 2.5,
-    mote: 0xff8030, grass: 0x4a3a30, exposure: 1.2, backdrop: 'forge', style: 'woodcut',
+    fade: 0.85, trim: 'forge',
+    skyTop: 0x1c1a24, skyLow: 0x9a6448, sun: 0xffd4a4, sunPower: 3.3, sunDir: [0.5, 0.7, 0.3],
+    fog: 0x5c4640, fogDensity: 0.012, hemiSky: 0xb0a8ac, hemiGround: 0x54423a, hemiPower: 2.2,
+    mote: 0xff8a40, grass: 0x4a3a30, exposure: 1.14, backdrop: 'forge',
   },
   liquid: { y: 0.6, color: 0xff5a14, glow: 1 },
   build(b) {
@@ -39,7 +40,7 @@ export const foundry: LevelDef = {
     b.ramp(8, 26, 3, 8, 'z', 4, 8, 'basalt'); b.floor(4, 14, 9, 12, 4, 'basalt'); // 渣庫
     b.floor(26, 17, 4, 2, 2, 'basalt');
     b.floor(15, 2, 24, 15, 2, 'basalt');                        // 鎔爐心
-    b.wall(15, 2, 2, 2, 9, 'iron'); b.wall(37, 2, 2, 2, 9, 'iron'); b.wall(15, 15, 2, 2, 9, 'iron'); b.wall(37, 15, 2, 2, 9, 'iron');
+    b.wall(15, 2, 2, 2, 9, 'soot'); b.wall(37, 2, 2, 2, 9, 'soot'); b.wall(15, 15, 2, 2, 9, 'soot'); b.wall(37, 15, 2, 2, 9, 'soot');
 
     b.spawn = { x: 28 * CELL, z: 58.5 * CELL, yaw: Math.PI };
     b.bonfire = { x: 28 * CELL, z: 56.5 * CELL };
@@ -59,7 +60,7 @@ export const foundry: LevelDef = {
     b.item('f-stone', 'stone', 5.4, 15.4); b.item('f-shard', 'shard', 50.6, 24.6); b.item('f-emb', 'embers', 48.8, 35.2, 500); b.item('f-emb2', 'embers', 7.2, 42.6, 380); b.item('f-emb3', 'embers', 36.6, 35.2, 260);
     b.note(30.8, 57.6, '學徒的守則', '別問爐裡熔的是誰。\n別記住他們的名字。\n記住了，鐘就不會響。');
     b.note(14.6, 35.4, '鑄造紀錄 · 第一口', '銅，四千斤。錫，九百斤。\n名字，一個。自願。\n\n備註：他問我會不會痛。我說不會。\n我說謊了。');
-    b.note(32.8, 20.4, '赫爾嘉的抱怨', '渣塊別急著打，打碎了會變兩塊。\n澆鑄臂的火是貼著地走的，跳過去。\n工人燒紅了就別硬拼，等它自己停。\n\n師父衝過來停不下來，往旁邊閃。');
+    b.note(32.8, 20.4, '赫爾嘉的抱怨', '那個敲鐘的把鐘舌沉進湖裡，倒是乾脆。\n她不知道，裡面還關著一個人。\n\n渣塊別急著打，打碎了會變兩塊。\n澆鑄臂的火是貼著地走的，跳過去。\n工人燒紅了就別硬拼，等它自己停。\n師父衝過來停不下來，往旁邊閃。');
 
     [[20, 36], [36, 44], [20, 44.5], [42, 42.6], [48.6, 18.8], [23, 24], [33, 24]].forEach(([x, z], i) => b.prop('anvil', x, z, i * 0.9));
     [[24.6, 36], [31.4, 36], [24.6, 43.6], [31.4, 43.6], [41, 19.2], [12, 15.4], [14.6, 41], [18.4, 5], [35.6, 5], [18.4, 13.6], [35.6, 13.6]].forEach(([x, z], i) => b.prop('crucible', x, z, i));

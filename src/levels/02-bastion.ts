@@ -13,15 +13,17 @@ import type { LevelDef } from './builder';
           出生點／鐘火
 */
 export const bastion: LevelDef = {
-  id: 'bastion', name: '斷旗城砦', sub: '他們守著一個不會再來的命令',
-  intro: ['城砦的士兵聽不見撤退的鐘聲，', '於是他們一直守著。', '守到忘了自己在守什麼。'],
-  outro: ['賽維爾單膝跪下，把劍插進石縫。', '「是她讓鐘停下的。」他說。「你的老師，就在上面。」'],
+  id: 'bastion', name: '斷旗城砦', sub: '日落。他們守著一道不會來的命令',
+  intro: ['你敲了第一聲。墓園安靜下來。', '你忘了自己是從哪條路來的。遠處的山，顏色好像淡了一點。', '城砦的人還醒著。他們在等撤退的鐘。'],
+  outro: ['賽維爾單膝跪下，把劍插進石縫。', '「那天晚上，她要我守住這道門，別讓任何人上去敲鐘。」', '「我問她要守多久。她說，守到鐘響。」'],
   w: 52, h: 60, wallTop: 7, wallMat: 'brick', rough: 0,
   theme: {
+    fade: 0.3,
     skyTop: 0x39404c, skyLow: 0xd9b184, sun: 0xffd09a, sunPower: 4.0, sunDir: [0.78, 0.5, 0.25],
     fog: 0x9b8c7c, fogDensity: 0.013, hemiSky: 0xaab2bc, hemiGround: 0x4a443c, hemiPower: 2.1,
     mote: 0xff9a50, grass: 0x8a6a3c, exposure: 1.1, backdrop: 'spires',
   },
+  exitText: '敲響城砦的鐘',
   root: 49,
   build(b) {
     b.pit(12, 43, 28, 9); b.pit(48, 12, 4, 28);
@@ -59,7 +61,7 @@ export const bastion: LevelDef = {
     b.item('b-stone', 'stone', 5.2, 29.2); b.item('b-shard', 'shard', 34, 19.8); b.item('b-emb', 'embers', 46, 14.8, 260); b.item('b-emb2', 'embers', 36.8, 29, 150);
     b.note(28.6, 53.5, '釘在城門上的命令', '「鐘響三聲，全軍撤退。\n鐘未響，任何人不得離崗。」');
     b.note(15.2, 40.6, '炭筆字', '橫掃過來的時候別往後退，跳起來。\n騎士抬盾時別硬砍。逼他出手，再打他的空檔。');
-    b.note(31.8, 17, '賽維爾的家書（未寄出）', '「旗子是我親手折斷的。\n沒有旗，就沒有人需要為它而死了。\n可是他們還是不肯走。」');
+    b.note(31.8, 17, '賽維爾的家書（未寄出）', '「旗子是我親手折斷的。\n沒有旗，就沒有人需要為它而死了。\n可是他們還是不肯走。\n\n上面那位，是為了一個孩子才停鐘的。\n我想，這理由比軍令好一點。」');
 
     [[16, 30], [20, 30], [32, 30], [36, 34], [16, 36], [36, 40]].forEach(([x, z], i) => b.prop(i % 2 ? 'stump' : 'pillar', x, z, i));
     [[22, 29], [30, 29], [15, 33], [36.7, 33], [19, 2.2], [23, 2.2], [29, 2.2], [33, 2.2]].forEach(([x, z]) => b.prop('banner', x, z, 0, 1));
