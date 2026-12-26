@@ -1,4 +1,4 @@
-import { KEYS, type Action } from '../config';
+import { defaultKeys, type Action, type Bindings } from '../config';
 
 /** 鍵盤滑鼠輸入。press() 有緩衝：動作硬直中提早按，結束後會自動接上 */
 export class Input {
@@ -11,9 +11,20 @@ export class Input {
   enabled = false;
   /** 觸控時忽略瀏覽器補發的滑鼠事件 */
   noMouse = false;
+  keys = defaultKeys();
+  /** 設定鍵位時，下一個按鍵交給它，不進遊戲 */
+  capture?: (code: string) => void;
+  private swallow = 0;
   private map = new Map<string, Action[]>();
   constructor(readonly el: HTMLElement) {
-    for (const [a, ks] of Object.entries(KEYS)) for (const k of ks) this.map.set(k, [...(this.map.get(k) ?? []), a as Action]);
+    this.bind();
+    // 擷取階段先攔下，選單和遊戲都不會收到
+    addEventListener('keydown', (e) => { if (!this.capture) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.capture(e.code); }, true);
+    addEventListener('mousedown', (e) => { if (!this.capture) return; e.preventDefault(); e.stopImmediatePropagation(); this.swallow = performance.now() + 600; this.capture('Mouse' + e.button); }, true);
+    // 剛被當成設定值的那一下點擊，不要再觸發底下的按鈕
+    addEventListener('click', (e) => { if (performance.now() < this.swallow) { this.swallow = 0; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    // 側鍵預設是瀏覽器的上一頁／下一頁，整頁都擋掉
+    for (const n of ['mousedown', 'mouseup', 'auxclick'] as const) addEventListener(n, (e) => { if (e.button >= 3) e.preventDefault(); }, true);
     addEventListener('keydown', (e) => {
       if (this.enabled && this.map.has(e.code)) e.preventDefault();
       if (!e.repeat) this.on(e.code);
@@ -26,20 +37,25 @@ export class Input {
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('blur', () => this.clear());
   }
+  /** 套用鍵位，沒設定的動作用預設值 */
+  bind(custom?: Partial<Bindings>) {
+    this.keys = { ...defaultKeys(), ...custom }; this.map.clear(); this.clear();
+    for (const [a, ks] of Object.entries(this.keys)) for (const k of ks) this.map.set(k, [...(this.map.get(k) ?? []), a as Action]);
+  }
   private on(code: string) {
     if (!this.enabled) return;
     this.down.add(code);
     for (const a of this.map.get(code) ?? []) this.buf.set(a, 0.28);
   }
-  held(a: Action) { return this.virt.has(a) || KEYS[a].some((k) => this.down.has(k)); }
+  held(a: Action) { return this.virt.has(a) || this.keys[a].some((k) => this.down.has(k)); }
   peek(a: Action) { return (this.buf.get(a) ?? 0) > 0; }
   /** 有按下就消耗掉並回傳 true */
   take(a: Action) { if (!this.peek(a)) return false; this.buf.delete(a); return true; }
   /** 觸控按鈕按下，放開時呼叫 release */
   press(a: Action) { if (this.enabled) { this.virt.add(a); this.buf.set(a, 0.28); } }
   /** 測試用：模擬按鍵 */
-  sim(a: Action, hold = false) { this.buf.set(a, 0.28); if (hold) this.down.add(KEYS[a][0]); }
-  release(a: Action) { this.virt.delete(a); for (const k of KEYS[a]) this.down.delete(k); }
+  sim(a: Action, hold = false) { this.buf.set(a, 0.28); if (hold) this.down.add(this.keys[a][0]); }
+  release(a: Action) { this.virt.delete(a); for (const k of this.keys[a]) this.down.delete(k); }
   tick(dt: number) { for (const [a, t] of this.buf) t - dt <= 0 ? this.buf.delete(a) : this.buf.set(a, t - dt); }
   clear() { this.down.clear(); this.virt.clear(); this.stick.x = this.stick.y = 0; this.buf.clear(); this.mx = this.my = this.wheel = 0; }
 }

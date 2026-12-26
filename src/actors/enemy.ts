@@ -76,7 +76,7 @@ export class Enemy {
         break;
       case 'chase': case 'strafe': this.think(dt, d); break;
       case 'attack': this.attack(dt); break;
-      case 'stagger': this.rig.pose(POSES.stagger, dt, 18); if (this.t > (this.isBoss ? 0.7 : 0.55)) this.set('chase'); break;
+      case 'stagger': this.rig.pose(POSES.stagger, dt, 18); if (this.t > (this.isBoss ? 0.7 : this.staggerTime)) this.set('chase'); break;
       case 'broken':
         this.rig.pose(POSES.broken, dt, 10);
         if (Math.random() < dt * 9) g.fx.burst(this.center(new THREE.Vector3(), 0.95), 1, 0xffd070, 0.6, 0.09, 0.7);
@@ -259,7 +259,7 @@ export class Enemy {
       if (t > w + ac + r) { this.chained = false; this.wait = this.isBoss ? rand(0.45, this.phase > 1 ? 0.8 : 1.15) : rand(0.6, 1.8); this.strafeStart(); }
     }
   }
-  private chained = false;
+  private chained = false; private staggerTime = 0.55;
 
   private release(a: EnemyAttack) {
     const g = this.g, p = g.player;
@@ -291,11 +291,13 @@ export class Enemy {
     }
   }
 
-  receive(dmg: number, posture: number, x: number, z: number, knock: number, crit = false): 'hit' | 'guard' | 'none' {
+  receive(dmg: number, posture: number, x: number, z: number, knock: number, crit = false, heavy = false): 'hit' | 'guard' | 'none' {
     if (!this.alive || this.state === 'dormant' || (this.isBoss && this.state === 'roar')) return 'none';
     const g = this.g, front = Math.abs(angDiff(this.yaw, Math.atan2(x - this.pos.x, z - this.pos.z))) < 1.2;
     this.showBar = 5; this.lost = 0;
     if (!this.awake) { dmg *= 1.5; this.wake(); }
+    // 重攻擊會把小怪的盾砸開
+    if (heavy && this.guarding && !this.isBoss) { this.guarding = false; g.audio.play('break', 0.5); }
     if (this.guarding && front && !crit) {
       this.hp -= dmg * 0.12; if (this.hp <= 0) { this.die(); return 'hit'; } this.addPosture(posture * 0.9);
       g.fx.burst(this.center(new THREE.Vector3()), 14, 0xffd9a0, 5, 0.06, 0.3); g.audio.play('block');
@@ -308,7 +310,13 @@ export class Enemy {
     this.knock.addScaledVector(n, knock * (this.def.hyper ? 0.3 : 1.6));
     if (this.hp <= 0) { this.die(); return 'hit'; }
     if (crit) { this.posture = 0; this.set('stagger'); } else this.addPosture(posture);
-    if (!this.def.hyper && this.state !== 'broken') this.set('stagger');
+    if (!this.def.hyper && this.alive && this.state !== 'broken') {
+      const cut = this.state === 'attack' && this.t < this.windTime + this.atk!.active;
+      this.set('stagger'); this.chained = false;
+      // 被重攻擊打中會踉蹌更久，而且不會一回神就馬上出手
+      this.staggerTime = heavy ? 1.05 : 0.55; this.wait = Math.max(this.wait, heavy ? 1.5 : 0.8);
+      if (heavy && cut) { g.audio.play('break', 0.6); g.fx.burst(this.center(new THREE.Vector3(), 0.7), 30, 0xffe0a0, 6, 0.09, 0.4); g.stop(0.1); }
+    }
     if (this.isBoss && this.phase === 1 && this.hp < this.def.hp * 0.5) {
       this.phase = 2; this.rig.aura = 0.35; this.posture = 0; this.set('roar'); this.chained = false;
       g.audio.play('roar'); g.cam.shake(0.5); g.ui.subtitle(this.def.boss!.phase2, 4); g.fx.burst(this.center(new THREE.Vector3()), 90, this.def.look.eye ?? 0xffa060, 7, 0.14, 1);

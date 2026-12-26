@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import './style.css';
-import { levelCost } from '../config';
+import { levelCost, type Action } from '../config';
 import { clamp } from '../core/math';
 import type { Game } from '../game';
 
-const KEYHELP: [string, string][] = [['WASD', '移動'], ['滑鼠 / U I', '視角'], ['左鍵 / J', '輕攻擊'], ['右鍵 / K', '重攻擊'], ['L Shift', '翻滾，按住衝刺'], ['Space', '跳躍'], ['E', '舉盾，抓準瞬間為完美格擋'], ['中鍵 / Q', '鎖定，滾輪或 U I 換目標'], ['R', '回復'], ['F', '互動'], ['Esc', '選單']];
+const NAMES: Record<string, string> = { Mouse0: '左鍵', Mouse1: '中鍵', Mouse2: '右鍵', Mouse3: '側鍵（後）', Mouse4: '側鍵（前）', Space: '空白鍵', ShiftLeft: '左 Shift', ShiftRight: '右 Shift', ControlLeft: '左 Ctrl', ControlRight: '右 Ctrl', AltLeft: '左 Alt', AltRight: '右 Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
+export const keyName = (c: string) => NAMES[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '數字鍵盤 ');
+const ACTIONS: [Action, string][] = [['light', '輕攻擊'], ['heavy', '重攻擊'], ['guard', '舉盾，抓準瞬間為完美格擋'], ['roll', '翻滾，按住衝刺'], ['jump', '跳躍'], ['lock', '鎖定'], ['heal', '回復'], ['interact', '互動'], ['forward', '前進'], ['back', '後退'], ['left', '向左'], ['right', '向右'], ['camLeft', '視角左轉／換目標'], ['camRight', '視角右轉／換目標']];
 const el = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 const bar = (c: string, l = '') => `<div class="bar ${c}">${c === 'po' ? '' : '<b></b>'}<i></i>${l ? `<span class="lbl">${l}</span>` : ''}</div>`;
 
@@ -15,11 +17,11 @@ export class UI {
   private embers = el('embers'); private shown = 0;
   private boss = el('boss hide', '<h3></h3>' + bar('hp') + bar('po'));
   private sub = el('sub hide'); private prompt = el('prompt hide'); private toasts = el('toast'); private banner = el('banner'); private fadeEl = el('fade'); private vig = el('vig');
-  private lockEl = el('lock hide'); private crit = el('crit hide'); private peril = el('peril hide'); private foes: HTMLElement[] = [];
+  private lockEl = el('lock hide'); private crit = el('crit hide'); private peril = el('peril hide'); private look = el('look hide', '點一下畫面，用滑鼠控制視角'); private foes: HTMLElement[] = [];
   private hud = el('hud'); private over?: HTMLElement; private subQ: [string, number][] = []; private subT = 0; private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private hurt = 0; private lastHp = 0;
 
   constructor(private g: Game) {
-    this.hud.append(this.vig, this.bars, this.flask, this.embers, this.lockEl, this.crit, this.peril, this.boss, this.sub, this.prompt, this.toasts);
+    this.hud.append(this.vig, this.bars, this.flask, this.embers, this.lockEl, this.crit, this.peril, this.look, this.boss, this.sub, this.prompt, this.toasts);
     for (let i = 0; i < 8; i++) { const f = el('foe hide', bar('hp') + bar('po')); this.foes.push(f); this.hud.append(f); }
     this.root.append(this.hud, this.banner, this.fadeEl);
     this.prompt.addEventListener('pointerdown', (e) => { e.stopPropagation(); g.input.press('interact'); g.input.release('interact'); });
@@ -43,6 +45,8 @@ export class UI {
     w[0].style.width = `${p.maxHp * 2.1}px`; w[1].style.width = `${p.maxStamina * 2.1}px`; w[2].style.width = '210px';
     this.set(this.bars, '.hp', p.hp / p.maxHp); this.set(this.bars, '.st', p.stamina / p.maxStamina); this.set(this.bars, '.po', p.posture / 100); w[2].classList.toggle('hot', p.posture > 70);
     this.flask.querySelector('.n')!.textContent = String(p.flasks); (this.flask.querySelector('#fl') as SVGElement).style.opacity = p.flasks ? '1' : '.12';
+    const hk = keyName(p && g.input.keys.heal[0] ? g.input.keys.heal[0] : '?'), kb = this.flask.querySelector('kbd')!; if (kb.textContent !== hk) kb.textContent = hk;
+    this.look.classList.toggle('hide', g.mode !== 'play' || g.noLock || !!document.pointerLockElement);
     this.shown += (g.save.embers - this.shown) * Math.min(1, dt * 8); if (Math.abs(this.shown - g.save.embers) < 1) this.shown = g.save.embers; this.embers.textContent = String(Math.round(this.shown));
     if (p.hp < this.lastHp - 1) this.hurt = 1; this.lastHp = p.hp; this.hurt = Math.max(0, this.hurt - dt * 1.8); this.vig.style.opacity = String(Math.max(this.hurt * 0.6, p.hp < p.maxHp * 0.25 && !p.dead ? 0.35 : 0));
     const b = g.boss, bo = !!b && b.awake; this.boss.classList.toggle('hide', !bo);
@@ -58,36 +62,67 @@ export class UI {
   }
   subtitle(t: string, sec = 3.5) { this.subQ = [[t, sec]]; this.subT = 0; }
   lines(l: string[], sec = 4) { this.subQ = l.map((t) => [t, sec]); }
-  setPrompt(t: string | null) { this.prompt.classList.toggle('hide', !t); if (t && this.prompt.dataset.t !== t) { this.prompt.dataset.t = t; this.prompt.innerHTML = `<kbd>F</kbd><span>${t}</span>`; } }
+  setPrompt(t: string | null) { this.prompt.classList.toggle('hide', !t); const id = t + String(this.g.input.keys.interact[0]); if (t && this.prompt.dataset.t !== id) { this.prompt.dataset.t = id; this.prompt.innerHTML = `<kbd>${keyName(this.g.input.keys.interact[0] ?? '?')}</kbd><span>${t}</span>`; } }
   toast(t: string) { const e = el('', t); this.toasts.append(e); setTimeout(() => e.remove(), 4000); }
   showBanner(kind: string, h: string, p: string, sec: number) { this.banner.className = `banner ${kind} on`; this.banner.innerHTML = `<h2>${h}</h2><p>${p}</p>`; setTimeout(() => this.banner.classList.remove('on'), sec * 1000); }
   fade(on: boolean) { this.fadeEl.classList.toggle('on', on); }
 
-  private open(node: HTMLElement) { this.close(); this.over = node; this.root.append(node); node.querySelector<HTMLElement>('button:not(:disabled), input')?.focus({ preventScroll: true }); }
-  close() { this.over?.remove(); this.over = undefined; }
+  /** 依目前鍵位產生操作說明 */
+  private keyHelp() {
+    const k = this.g.input.keys, j = (a: Action) => k[a].map(keyName).join(' / ') || '未設定';
+    const rows: [string, string][] = [[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], [`滑鼠 / ${keyName(k.camLeft[0] ?? '?')} ${keyName(k.camRight[0] ?? '?')}`, '視角，鎖定時換目標'], ...ACTIONS.slice(0, 8).map(([a, t]): [string, string] => [j(a), t]), ['Esc', '選單／離開']];
+    return rows.map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
+  }
+  /** 目前面板按 Esc 要做的事；沒有就不能用 Esc 離開 */
+  escape?: () => void;
+  private open(node: HTMLElement, esc?: () => void) { this.close(); this.escape = esc; this.over = node; this.root.append(node); node.querySelector<HTMLElement>('button:not(:disabled), input')?.focus({ preventScroll: true }); }
+  close() { this.g.input.capture = undefined; this.escape = undefined; this.over?.remove(); this.over = undefined; }
   private on(n: HTMLElement, id: string, f: () => void) { n.querySelector(`[data-a="${id}"]`)?.addEventListener('click', () => { this.g.audio.play('ui'); f(); }); }
 
   title(hasSave: boolean) {
-    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}<button data-a="new">新的旅程</button><button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。按住翻滾可衝刺，鎖定後左右滑動換目標。</div><div class="keys">${KEYHELP.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div>`);
+    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}<button data-a="new">新的旅程</button><button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。按住翻滾可衝刺，鎖定後左右滑動換目標。</div><div class="keys">${this.keyHelp()}</div>`);
     this.on(n, 'cont', () => this.g.begin(false)); this.on(n, 'new', () => { if (!hasSave || n.querySelector('[data-a=new]')!.textContent === '確定覆蓋存檔？') this.g.begin(true); else n.querySelector('[data-a=new]')!.textContent = '確定覆蓋存檔？'; }); this.on(n, 'set', () => this.settings(() => this.title(hasSave)));
     this.open(n);
   }
   private settings(back: () => void) {
     const s = this.g.settings;
-    const n = el('panel', `<div class="card"><h2>設定</h2><label class="row">滑鼠靈敏度<input type="range" min=".2" max="3" step=".05" value="${s.sens}" data-k="sens"></label><label class="row">音量<input type="range" min="0" max="1" step=".05" value="${s.volume}" data-k="volume"></label><div class="row"><span>畫質<small>切換後於下次載入關卡生效</small></span><button data-a="q">${s.quality === 'high' ? '高' : '低'}</button></div><div class="row"><span>招式預警<small>頭目招式的地面範圍與「跳／避」提示。武器光色不受影響</small></span><button data-a="h">${s.hints ? '開' : '關'}</button></div><div class="acts"><button data-a="back">返回</button></div></div>`);
+    const n = el('panel', `<div class="card"><h2>設定</h2><label class="row">滑鼠靈敏度<input type="range" min=".2" max="3" step=".05" value="${s.sens}" data-k="sens"></label><label class="row">音量<input type="range" min="0" max="1" step=".05" value="${s.volume}" data-k="volume"></label><div class="row"><span>畫質<small>切換後於下次載入關卡生效</small></span><button data-a="q">${s.quality === 'high' ? '高' : '低'}</button></div><div class="row"><span>招式預警<small>頭目招式的地面範圍與「跳／避」提示。武器光色不受影響</small></span><button data-a="h">${s.hints ? '開' : '關'}</button></div><div class="acts"><button data-a="keys" class="kb">按鍵設定</button><button data-a="back">返回</button></div></div>`);
     n.querySelectorAll<HTMLInputElement>('input').forEach((i) => i.addEventListener('input', () => { s[i.dataset.k as 'sens' | 'volume'] = +i.value; this.g.applySettings(); }));
-    this.on(n, 'q', () => { s.quality = s.quality === 'high' ? 'low' : 'high'; n.querySelector('[data-a=q]')!.textContent = s.quality === 'high' ? '高' : '低'; this.g.applySettings(); }); this.on(n, 'h', () => { s.hints = !s.hints; n.querySelector('[data-a=h]')!.textContent = s.hints ? '開' : '關'; this.g.applySettings(); }); this.on(n, 'back', back); this.open(n);
+    this.on(n, 'q', () => { s.quality = s.quality === 'high' ? 'low' : 'high'; n.querySelector('[data-a=q]')!.textContent = s.quality === 'high' ? '高' : '低'; this.g.applySettings(); }); this.on(n, 'h', () => { s.hints = !s.hints; n.querySelector('[data-a=h]')!.textContent = s.hints ? '開' : '關'; this.g.applySettings(); }); this.on(n, 'keys', () => this.bindings(() => this.settings(back))); this.on(n, 'back', back); this.open(n, back);
   }
   pause() {
-    const n = el('panel', `<div class="card"><h2>暫停</h2><div class="keys">${KEYHELP.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div><div class="acts"><button data-a="res">繼續</button><button data-a="set">設定</button><button data-a="quit">回到標題</button></div></div>`);
-    this.on(n, 'res', () => this.g.resume()); this.on(n, 'set', () => this.settings(() => this.pause())); this.on(n, 'quit', () => this.g.toTitle()); this.open(n);
+    const n = el('panel', `<div class="card"><h2>暫停</h2><div class="keys">${this.keyHelp()}</div><div class="acts"><button data-a="res">繼續</button><button data-a="set">設定</button><button data-a="quit">回到標題</button></div></div>`);
+    this.on(n, 'res', () => this.g.resume()); this.on(n, 'set', () => this.settings(() => this.pause())); this.on(n, 'quit', () => this.g.toTitle()); this.open(n, () => this.g.resume());
   }
-  note(title: string, text: string) { const n = el('panel', `<div class="card"><h2>${title}</h2><p>${text}</p><div class="acts"><button data-a="ok">闔上<span class="kb"> (F)</span></button></div></div>`); this.on(n, 'ok', () => this.g.resume()); this.open(n); }
-  rest() {
+  note(title: string, text: string) { const n = el('panel', `<div class="card"><h2>${title}</h2><p>${text}</p><div class="acts"><button data-a="ok">闔上<span class="kb"> (Esc)</span></button></div></div>`); this.on(n, 'ok', () => this.g.resume()); this.open(n, () => this.g.resume()); }
+  /** 鐘火：升級、歇息、離開各自獨立，坐下本身不會重置任何東西 */
+  bonfire(rested = false) {
     const g = this.g, s = g.save, cost = levelCost(s.lv), can = s.embers >= cost;
     const r = (k: 'vig' | 'end' | 'str', t: string, d: string) => `<div class="row"><span>${t} ${s[k]}<small>${d}</small></span><button data-a="${k}" ${can ? '' : 'disabled'}>提升</button></div>`;
-    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="acts"><button data-a="ok">起身<span class="kb"> (F)</span></button></div></div>`);
-    for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.rest(); this.over?.querySelector<HTMLElement>(`[data-a="${k}"]:not(:disabled)`)?.focus(); }); this.on(n, 'ok', () => g.resume()); this.open(n);
+    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button></div></div>`);
+    for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.bonfire(rested); this.over?.querySelector<HTMLElement>(`[data-a="${k}"]:not(:disabled)`)?.focus(); });
+    this.on(n, 'rest', () => g.restAtBonfire()); this.on(n, 'ok', () => g.resume()); this.open(n, () => g.resume());
+    if (rested) n.querySelector<HTMLElement>('[data-a=ok]')?.focus();
+  }
+  /** 按鍵設定：點一格再按想要的鍵。同一個鍵只會屬於一個動作 */
+  private bindings(back: () => void) {
+    const g = this.g, k = g.input.keys;
+    const n = el('panel', `<div class="card wide"><h2>按鍵設定</h2><p class="hint">點選一格，再按鍵盤或滑鼠鍵（含側鍵）。按 Delete 清除，Esc 取消。</p><div class="binds">${ACTIONS.map(([a, t]) => `<div class="row"><span>${t.split('，')[0]}</span><span class="slots">${[0, 1].map((i) => `<button data-b="${a}" data-i="${i}">${k[a][i] ? keyName(k[a][i]) : '＋'}</button>`).join('')}</span></div>`).join('')}</div><div class="acts"><button data-a="back">返回</button><button data-a="reset">恢復預設</button></div></div>`);
+    const save = (a?: Action, i = 0) => { g.applySettings(); this.bindings(back); if (a) this.over?.querySelector<HTMLElement>(`[data-b=${a}][data-i="${i}"]`)?.focus(); };
+    n.querySelectorAll<HTMLButtonElement>('[data-b]').forEach((b) => b.addEventListener('click', () => {
+      const a = b.dataset.b as Action, i = +b.dataset.i!; b.textContent = '請按鍵…'; b.classList.add('wait');
+      // 等這次點擊結束再開始接收，否則會把點選用的左鍵當成答案
+      setTimeout(() => { if (!b.isConnected) return; g.input.capture = (code) => {
+        g.input.capture = undefined; if (code === 'Escape') { save(a, i); return; }
+        const next = structuredClone(k), del = code === 'Delete' || code === 'Backspace';
+        if (!del) for (const [o, t] of ACTIONS) if (next[o].includes(code) && !(o === a)) { next[o] = next[o].filter((c) => c !== code); this.toast(`${keyName(code)} 原本是「${t.split('，')[0]}」，已改掉${next[o].length ? '' : '，該動作目前沒有按鍵'}`); }
+        const slot = [next[a][0], next[a][1]].map((c) => (c === code ? undefined : c)); slot[i] = del ? undefined : code;
+        next[a] = slot.filter((c): c is string => !!c); g.settings.keys = next;
+        // 等按鍵放開後再重畫，免得 Enter／空白鍵又觸發按鈕
+        setTimeout(() => save(a, i), 60);
+      }; }, 0);
+    }));
+    this.on(n, 'reset', () => { delete g.settings.keys; save(); }); this.on(n, 'back', back); this.open(n, back);
   }
   crawl(title: string, lines: string[], btn: string, done: () => void) { const n = el('panel', `<div class="crawl">${title ? `<h2 style="font-weight:500;color:var(--gold)">${title}</h2>` : ''}${lines.map((l) => `<div>${l}</div>`).join('')}<div class="acts" style="justify-content:center"><button data-a="ok">${btn}</button></div></div>`); n.style.background = 'rgba(5,5,7,.9)'; this.on(n, 'ok', done); this.open(n); }
 }

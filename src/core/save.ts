@@ -1,8 +1,10 @@
+import type { Bindings } from '../config';
+
 export interface SaveData {
   level: number; embers: number; lv: number; vig: number; end: number; str: number;
   shards: number; stones: number; opened: string[]; taken: string[]; bosses: string[];
 }
-export interface Settings { sens: number; volume: number; quality: 'high' | 'low'; hints: boolean }
+export interface Settings { sens: number; volume: number; quality: 'high' | 'low'; hints: boolean; keys?: Partial<Bindings> }
 const KEY = 'last-toll-save', SET = 'last-toll-settings';
 export const newSave = (): SaveData => ({ level: 0, embers: 0, lv: 1, vig: 0, end: 0, str: 0, shards: 0, stones: 0, opened: [], taken: [], bosses: [] });
 const read = <T>(k: string): Partial<T> | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };

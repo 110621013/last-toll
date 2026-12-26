@@ -93,3 +93,10 @@ input[type=range] { width: 190px; accent-color: var(--gold); }
 .is-touch .card { padding: 18px 24px; } .is-touch .card h2 { font-size: 20px; margin-bottom: 8px; } .is-touch .card p { font-size: 15px; line-height: 1.7; } .is-touch .row { padding: 6px 0; font-size: 15px; } .is-touch .acts { margin-top: 14px; }
 .is-touch .crawl { font-size: 17px; line-height: 2; }
 @media (orientation: portrait) { .is-touch #rotate { display: grid; place-items: center; position: fixed; inset: 0; background: #0a0a0c; font-size: 22px; } }
+
+/* ── 按鍵設定 ── */
+.card.wide { width: min(760px, 94vw); }
+.card p.hint { font-size: 14px; color: var(--dim); margin-bottom: 8px; }
+.binds { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; } @media (max-width: 700px) { .binds { grid-template-columns: 1fr; } }
+.binds .row { padding: 6px 0; font-size: 15px; } .slots { display: flex; gap: 6px; } .slots button { width: 98px; padding: 6px 4px; font-size: 14px; white-space: nowrap; } .slots .wait { border-color: var(--gold); color: var(--gold); }
+.look { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); padding: 8px 18px; background: rgba(8,8,10,.72); font-size: 15px; }

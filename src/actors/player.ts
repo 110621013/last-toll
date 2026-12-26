@@ -161,7 +161,7 @@ export class Player {
         if (d > a.range + e.radius || dy > 1.5 || dy < -2.6 - (this.grounded ? 0 : 1) || (d > e.radius + 0.7 && Math.abs(angDiff(this.yaw, Math.atan2(dx, dz))) > a.arc / 2)) continue;
         this.hits.add(e);
         const c = e.center(new THREE.Vector3(), 0.58); c.x -= (dx / (d || 1)) * e.radius; c.z -= (dz / (d || 1)) * e.radius;
-        const res = e.receive(a.dmg * this.atkMul, a.posture, this.pos.x, this.pos.z, a.knock);
+        const res = e.receive(a.dmg * this.atkMul, a.posture, this.pos.x, this.pos.z, a.knock, false, a.posture >= 34);
         if (res === 'hit') { g.audio.play('hit'); g.fx.burst(c, 16, 0xd8502c, 4, 0.08, 0.45); g.fx.burst(c, 8, 0xffe8c0, 6, 0.05, 0.25); g.stop(a.dmg > 28 ? 0.075 : 0.045); g.cam.shake(a.dmg > 28 ? 0.2 : 0.1); }
         else if (res === 'guard') { g.stop(0.05); g.cam.shake(0.12); }
       }
@@ -219,7 +219,10 @@ export class Player {
     }
     this.hurt(h.dmg); g.audio.play('hurt'); g.cam.shake(0.32); g.stop(0.06); g.fx.burst(sp, 22, 0xc03020, 4, 0.09, 0.5); this.rig.flash(0xff4030, 0.15);
     this.vel.set(-Math.sin(a) * h.knock, this.vel.y, -Math.cos(a) * h.knock);
-    if (!this.dead) { if (this.state !== 'broken') { this.set('stagger'); this.addPosture(h.posture); } this.invuln = Math.max(this.invuln, 0.3); }
+    // 重攻擊的霸體：扛住小怪的攻擊把劍揮完
+    const armor = this.state === 'attack' && ['heavy', 'counter'].includes(this.atkName) && this.t > P.armorFrom && this.t < this.atk!.wind + this.atk!.active && h.posture < P.armorMax && !h.unblockable;
+    if (armor && !this.dead) { this.vel.set(0, this.vel.y, 0); this.addPosture(h.posture); this.invuln = Math.max(this.invuln, 0.2); }
+    else if (!this.dead) { if (this.state !== 'broken') { this.set('stagger'); this.addPosture(h.posture); } this.invuln = Math.max(this.invuln, 0.3); }
     return 'hit';
   }
   private addPosture(v: number) { this.posture += v; this.postDelay = P.postureDelay; if (this.posture >= P.posture) this.breakGuard(); }

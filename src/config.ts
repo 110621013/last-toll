@@ -9,6 +9,8 @@ export const PLAYER = {
   jumpCost: 10, sprintCost: 11,
   perfectGuard: 0.18, perfectPosture: 42, guardArc: 1.35,
   counterWindow: 0.55,
+  /** 重攻擊舉劍超過這麼久後，不會被架式傷害低於 armorMax 的攻擊打斷（仍會扣血） */
+  armorFrom: 0.12, armorMax: 24,
 };
 export interface PlayerAttack { swing: 'slashR' | 'slashL' | 'overhead' | 'thrust'; wind: number; active: number; recover: number; dmg: number; posture: number; cost: number; range: number; arc: number; lunge: number; knock: number }
 export const PLAYER_ATTACKS = {
@@ -27,12 +29,14 @@ export const levelCost = (lv: number) => Math.round(90 + lv * 55 + lv * lv * 6);
 /** 用鍵盤轉視角的速度（弧度／秒），會再乘上靈敏度設定 */
 export const KEY_TURN = 2.3;
 
-/** 鍵位（KeyboardEvent.code）。同一動作可以放多個鍵 */
+/** 預設鍵位（KeyboardEvent.code，滑鼠為 Mouse0～4；3 是側鍵靠後、4 是側鍵靠前）。玩家可在設定裡改，每個動作最多兩個鍵 */
 export const KEYS = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  roll: ['ShiftLeft', 'KeyC'], jump: ['Space'], guard: ['KeyE'],
-  lock: ['KeyQ', 'Mouse1'], heal: ['KeyR'], interact: ['KeyF'],
-  light: ['Mouse0', 'KeyJ'], heavy: ['Mouse2', 'KeyK', 'KeyV'],
+  roll: ['ShiftLeft'], jump: ['Space'], guard: ['KeyE', 'Mouse3'],
+  lock: ['Mouse1', 'KeyQ'], heal: ['KeyR'], interact: ['KeyF'],
+  light: ['Mouse0', 'KeyJ'], heavy: ['Mouse2', 'KeyK'],
   camLeft: ['KeyU'], camRight: ['KeyI'],
 } as const;
 export type Action = keyof typeof KEYS;
+export type Bindings = Record<Action, string[]>;
+export const defaultKeys = (): Bindings => Object.fromEntries(Object.entries(KEYS).map(([a, k]) => [a, [...k]])) as Bindings;

@@ -46,8 +46,13 @@ export class Game {
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.mode === 'play' && !this.noLock) this.pause(); });
     canvas.addEventListener('click', () => { if (this.mode === 'play' && !document.pointerLockElement) this.grab(); });
     // 沒有鎖定滑鼠時瀏覽器不會通知，Esc 要自己接
-    addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && this.mode === 'play' && !document.pointerLockElement) this.pause(); });
-    addEventListener('keydown', (e) => { if (e.code === 'KeyF' && this.mode === 'panel' && !e.repeat && performance.now() - this.panelAt > 250) this.resume(); });
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'Escape' && this.mode === 'play') { if (!document.pointerLockElement) this.pause(); return; }
+      // Esc 退出目前的面板；面板由互動鍵打開的，再按一次也會關
+      const leave = e.code === 'Escape' || (this.mode === 'panel' && this.input.keys.interact.includes(e.code));
+      if (leave && this.ui.escape && performance.now() - this.panelAt > 250) { e.preventDefault(); this.ui.escape(); }
+    });
   }
   private panelAt = 0;
 
@@ -60,7 +65,7 @@ export class Game {
     this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, d: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform sampler2D tDiffuse; uniform float d; void main(){ vec4 c=texture2D(tDiffuse,u); float l=dot(c.rgb,vec3(.3,.59,.11)); c.rgb=mix(vec3(l),c.rgb,mix(1.08,.15,d)); c.rgb=mix(c.rgb,c.rgb*c.rgb*(3.-2.*c.rgb),.3); vec2 q=u-.5; c.rgb*=1.-dot(q,q)*.75; gl_FragColor=c; }' }));
   }
   private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, (this.settings.quality === 'high' ? 1.5 : 1) + (this.touch.on ? 0.4 : 0)); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
-  applySettings() { writeSettings(this.settings); this.audio.setVolume(this.settings.volume); }
+  applySettings() { writeSettings(this.settings); this.input.bind(this.settings.keys); this.audio.setVolume(this.settings.volume); }
 
   // ───── 流程 ─────
   start() { this.toTitle(); this.renderer.setAnimationLoop((t) => this.frame(t)); }
@@ -73,7 +78,7 @@ export class Game {
   private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience([55, 49, 41.2][this.save.level]); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
   resume() { if (this.mode === 'busy') return; if (this.player.state === 'rest') this.player.stand(); this.ui.close(); this.mode = 'play'; this.input.clear(); this.input.enabled = true; this.grab(); }
   private grab() { if (this.noLock) return; try { const r = this.input.el.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(() => { /* 瀏覽器限制重新鎖定的間隔，點一下畫面即可 */ }); } catch { /* 同上 */ } }
-  pause() { this.mode = 'pause'; this.input.enabled = false; this.input.clear(); this.ui.pause(); }
+  pause() { this.mode = 'pause'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); this.ui.pause(); }
   private panel(f: () => void) { this.mode = 'panel'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); f(); if (!this.noLock) document.exitPointerLock?.(); }
 
   load(i: number) {
@@ -115,7 +120,12 @@ export class Game {
     setTimeout(() => { if (g === this.gen) this.ui.fade(true); }, 3000);
     setTimeout(() => { if (g !== this.gen) return; this.respawn(); if (lost > 0) { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: (this.world.exit.children[1] as THREE.Sprite).material.map, color: 0xffb030, blending: THREE.AdditiveBlending, depthWrite: false })); o.scale.setScalar(1.6); o.position.set(p.x, p.y + 0.6, p.z); this.scene.add(o); this.stain = { x: p.x, y: p.y, z: p.z, n: lost, o }; } this.ui.fade(false); }, 3900);
   }
-  levelUp(k: 'vig' | 'end' | 'str') { const c = levelCost(this.save.lv); if (this.save.embers < c) return; this.save.embers -= c; this.save.lv++; this.save[k]++; this.player.applyStats(); this.player.hp = this.player.maxHp; this.player.stamina = this.player.maxStamina; this.audio.play('pickup'); writeSave(this.save); }
+  /** 歇息：補滿狀態，代價是小怪全部重生 */
+  restAtBonfire() {
+    const { yaw } = this.player, at = this.player.pos.clone(), cy = this.cam.yaw; this.audio.play('rest');
+    this.respawn(); this.player.pos.copy(at); this.player.yaw = yaw; this.cam.snap(cy); this.player.rest(); writeSave(this.save); this.ui.bonfire(true);
+  }
+  levelUp(k: 'vig' | 'end' | 'str') { const c = levelCost(this.save.lv); if (this.save.embers < c) return; this.save.embers -= c; this.save.lv++; this.save[k]++; const hp = this.player.maxHp; this.player.applyStats(); this.player.hp += this.player.maxHp - hp; this.audio.play('pickup'); writeSave(this.save); }
 
   private nextLevel() {
     this.mode = 'busy'; this.input.enabled = false; this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
@@ -131,8 +141,8 @@ export class Game {
     const p = this.player.pos, b = this.world.b; let best = 2.1, text: string | null = null; this.interact = undefined;
     const near = (x: number, z: number, t: string, f: () => void, r = 0) => { const d = Math.hypot(p.x - x, p.z - z) - r; if (d < best && Math.abs(this.world.grid.visualAt(x, z) - p.y) < 1.6) { best = d; text = t; this.interact = f; } };
     if (this.player.dead || this.player.state !== 'move') { this.ui.setPrompt(null); return; }
-    if (!this.bossFight) near(b.bonfire.x, b.bonfire.z, '在鐘火旁歇息', () => {
-      this.audio.play('rest'); writeSave(this.save); const y = this.player.yaw; const at = this.player.pos.clone(); this.respawn(); this.player.pos.copy(at); this.player.yaw = y; this.player.rest(); this.panel(() => this.ui.rest());
+    if (!this.bossFight) near(b.bonfire.x, b.bonfire.z, '在鐘火旁坐下', () => {
+      this.audio.play('ui'); writeSave(this.save); this.player.rest(); this.panel(() => this.ui.bonfire());
     }, 0.4);
     for (const n of b.notes) near(n.x, n.z, '閱讀', () => this.panel(() => this.ui.note(n.title, n.text)));
     for (const i of b.items) if (!this.save.taken.includes(i.id)) near(i.x, i.z, '拾取', () => {
