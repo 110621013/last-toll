@@ -1,6 +1,6 @@
 import { rand } from './math';
 
-export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge' | 'tellWait' | 'ak' | 'm4' | 'ak12' | 'spear' | 'mp7' | 'm249' | 'm110' | 'm700' | 'm870' | 'pump' | 'shellIn' | 'chest' | 'hush' | 'magOut' | 'magIn' | 'bolt' | 'tick' | 'head' | 'ding' | 'case';
+export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge' | 'tellWait' | 'ak' | 'm4' | 'ak12' | 'spear' | 'mp7' | 'm249' | 'm110' | 'm700' | 'm870' | 'pump' | 'shellIn' | 'chest' | 'cork' | 'gulp' | 'hush' | 'magOut' | 'magIn' | 'bolt' | 'tick' | 'head' | 'ding' | 'case';
 
 /** 全部音效都用 WebAudio 即時合成，沒有音檔 */
 export class Audio {
@@ -103,6 +103,8 @@ export class Audio {
       case 'm870': this.bang(0.42, 3800 * r, 120, 1, 0.65); this.bang(0.05, 7000, 2000, 0.55, 0.2, 'highpass'); this.o(0.34, 105 * r, 26, 1, 'triangle', 0.45); break;
       case 'pump': this.n(0.09, 1300, 2300, 2.5, 0.55, 'bandpass', 0.15); this.o(0.05, 230, 150, 0.3, 'square', 0.1, 0.06); this.n(0.08, 2500, 1200, 2.5, 0.6, 'bandpass', 0.15, 0.17); this.o(0.06, 290, 150, 0.34, 'square', 0.1, 0.21); break;
       case 'shellIn': this.n(0.06, 1500 * r, 800, 3, 0.42, 'bandpass', 0.1); this.o(0.05, 330 * r, 210, 0.26, 'triangle', 0.1, 0.035); break;
+      case 'cork': this.o(0.06, 420 * r, 950, 0.32, 'sine', 0.15); this.n(0.03, 1800, 900, 2, 0.2, 'bandpass', 0.1); break;
+      case 'gulp': this.o(0.11, 170 * r, 330 * r, 0.3, 'sine', 0.08); this.o(0.07, 300 * r, 150, 0.16, 'sine', 0.08, 0.09); break;
       case 'chest': this.n(0.5, 260, 520, 5, 0.5, 'bandpass', 0.4); this.o(0.12, 170, 90, 0.5, 'triangle', 0.3, 0.42); this.o(0.6, 660, 660, 0.12, 'sine', 0.9, 0.45); this.o(0.7, 990, 990, 0.12, 'sine', 0.9, 0.55); this.o(0.9, 1318, 1318, 0.1, 'sine', 0.9, 0.65); break;
       case 'hush': this.bang(0.09, 2600 * r, 420, 0.26, 0.06); this.o(0.07, 170 * r, 70, 0.3, 'triangle', 0.04); this.n(0.05, 2500 * r, 1600, 4, 0.24, 'bandpass', 0.05, 0.025); break;
       case 'magOut': this.n(0.05, 2400, 1300, 3, 0.4, 'bandpass', 0.1); this.n(0.12, 700, 1500, 2, 0.2, 'bandpass', 0.1, 0.05); break;

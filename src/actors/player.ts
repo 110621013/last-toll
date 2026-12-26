@@ -63,7 +63,9 @@ export class Player {
     this.hp = this.maxHp; this.stamina = this.maxStamina; this.posture = 0; this.flasks = this.maxFlasks;
     this.set('move'); this.grounded = true; this.invuln = 1; this.soaked = 0; this.heat = this.edge = 0;
   }
-  private set(s: State) { this.state = s; this.t = 0; this.chargeT = 0; this.rig.shiver = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; } }
+  /** 喝藥進度 0～1，沒在喝是 -1 */
+  get sip() { return this.state === 'heal' ? Math.min(1, this.t / 1.05) : -1; }
+  private set(s: State) { if (s !== 'heal') this.rig.sipping(-1); this.state = s; this.t = 0; this.chargeT = 0; this.rig.shiver = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; } }
   private spend(v: number) { this.stamina = Math.max(-15, this.stamina - v); this.stamDelay = P.staminaDelay; }
 
   private wish() {
@@ -136,7 +138,8 @@ export class Player {
         break;
       }
       case 'heal':
-        slide(w.x * 1.2, w.z * 1.2); face(6); this.rig.pose(POSES.heal, dt, 10, w.lengthSq() ? 1.2 : 0);
+        for (const [at, n] of [[0.12, 'cork'], [0.36, 'gulp'], [0.55, 'gulp'], [0.73, 'gulp']] as const) if (this.t >= at && this.t - dt < at) g.audio.play(n);
+        slide(w.x * 1.2, w.z * 1.2); face(6); this.rig.sipping(this.sip); this.rig.pose(POSES.heal, dt, 10, w.lengthSq() ? 1.2 : 0);
         if (this.t > 0.55 && !this.healed) { this.healed = true; this.flasks--; this.hp = Math.min(this.maxHp, this.hp + (P.healAmount + g.save.vig * 4) * (1 + this.bonus.heal)); g.audio.play('heal'); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 36, 0xffc860, 1.8, 0.09, 1.1, 1.6); }
         if (this.t > 1.05) this.set('move');
         break;

@@ -15,6 +15,7 @@ import { RUNES, WEAPONS, WEAPON_IDS, dropAt, reachedLevel, rollDrops, travelTo, 
 import { FPS_BIND, Fps } from './fps/fps';
 import { GUNS, GUN_IDS, GUN_KEYS, gunIn, ownsGun, rollChests, type GunId } from './fps/guns';
 import { PARTS, SLOTS, autoFit, dress, fit, partOf, variedDrops, type PartId, type Slot } from './fps/parts';
+import { Flask } from './flask';
 import { Fx } from './fx';
 import { setPainted, signal } from './signal';
 import { StylePass } from './style';
@@ -243,6 +244,7 @@ export class Game {
     if (this.warmed) return; const w = this.warmed = new THREE.Group(), q = new THREE.PlaneGeometry(0.01, 0.01), std = { flatShading: true };
     const add = (m: THREE.Material) => w.add(new THREE.Mesh(q, m)); for (const side of [THREE.DoubleSide, THREE.FrontSide]) add(signal(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side })));
     add(new THREE.MeshBasicMaterial()); add(new THREE.MeshStandardMaterial(std)); add(new THREE.MeshStandardMaterial()); add(new THREE.MeshStandardMaterial({ ...std, vertexColors: true })); add(new THREE.MeshStandardMaterial({ ...std, vertexColors: true, transparent: true })); w.add(new GroundTell(this.scene, 1, 4, 0, 0).m); w.add(new THREE.Sprite(signal(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false }))));
+    const fl = new Flask(); fl.group.visible = true; w.add(fl.group);
     const t = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.composer.readBuffer); this.renderer.compile(w, this.cam.cam, this.scene); this.renderer.setRenderTarget(t);
   }
   private updateFlow() { const p = this.player.pos, c = this.world.grid.idx(Math.floor(p.x / CELL), Math.floor(p.z / CELL)); if (c !== this.flowCell && this.player.grounded) { this.flowCell = c; this.world.grid.flow(p.x, p.z, 'enemy', this.flow); } }

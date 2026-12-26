@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Flask, sip } from '../flask';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import { signal, vivid } from '../signal';
@@ -204,6 +205,14 @@ export class Rig {
 
   flash(c: number, t = 0.12) { this.flashC.set(c); this.flashT = t; }
 
+  private flask?: Flask; private drink = -1; private slung = false;
+  /** 喝藥進度 0～1，負的表示沒在喝。瓶子拿在左手，盾先背到背後，雙手武器改成單手拿 */
+  sipping(u: number) {
+    this.drink = u; const on = u >= 0; if (!on && !this.flask) return;
+    if (!this.flask) { this.flask = new Flask(); this.j.wrL.add(this.flask.group); }
+    this.flask.group.visible = on; if (on) this.flask.level(sip(u).left);
+    if (this.look.shield && on !== this.slung) { this.slung = on; if (on) { this.j.spine.add(this.mount); this.mount.position.set(0, 0.28, -0.3); this.mount.rotation.set(0, Math.PI, 0); } else { this.j.wrL.add(this.mount); this.mount.position.set(0, 0.06, 0); } }
+  }
   /** 套用目標姿勢，k 越大越俐落 */
   pose(target: Pose, dt: number, k: number, speed = 0, fwd = 1, side = 0, tumble = 0) {
     const a = damp(k, dt);
@@ -234,8 +243,7 @@ export class Rig {
     this.j.hips.position.y = 0.95 + this.curY;
     this.tumble.rotation.x = tumble + this.curTilt;
     this.tumble.position.y = 0.7 - Math.min(1, Math.abs(this.curTilt) / 1.5) * 0.55 - (tumble ? 0.12 : 0);
-    if (this.look.leftHand !== undefined) this.grip(this.look.leftHand);
-    if (this.look.shield) this.faceShield();
+    if (this.drink >= 0) this.hoist(); else { if (this.look.leftHand !== undefined) this.grip(this.look.leftHand); if (this.look.shield) this.faceShield(); }
     this.cape.forEach((o, i) => {
       const want = (i ? 0.05 : 0.12) + speed * (i ? 0.035 : 0.075) * Math.max(0, fwd) + Math.sin(t * 2.4 + i * 0.9 + this.phase) * 0.05;
       o.rotation.x = lerp(o.rotation.x, want, damp(6, dt));
@@ -263,11 +271,21 @@ export class Rig {
     const a = Math.atan2(p.x * 1.25, p.z), want = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a < 0 ? a * 0.15 : a);
     this.mount.quaternion.copy(w.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q).multiply(want));
   }
+  /** 左手把瓶子從腰間舉到嘴邊再傾倒。瓶子的角度對著身體算，手腕怎麼轉都不會歪 */
+  private hoist() {
+    const { raise, tilt } = sip(this.drink); this.root.updateWorldMatrix(true, true);
+    const mouth = this.j.spine.worldToLocal(this.j.head.localToWorld(new THREE.Vector3(0.02, -0.09, 0.2))), v = new THREE.Vector3(0.3, 0.02, 0.24).lerp(mouth, raise); v.y += tilt * 0.03; this.reach(v.sub(this.j.shL.position), Math.min(1, raise * 3));
+    this.j.wrL.updateWorldMatrix(true, false); const q = this.body.getWorldQuaternion(new THREE.Quaternion()); this.flask!.group.quaternion.copy(this.j.wrL.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.2 - tilt * 1.5)));
+    this.flask!.group.position.set(0, -0.06, 0);
+  }
   /** 左手貼到武器柄上；柄離肩膀太遠時漸漸放開 */
   private grip(at: number) {
     this.root.updateWorldMatrix(true, true);
-    const s = this.j.shL, e = this.j.elL, v = this.j.spine.worldToLocal(this.j.wrR.localToWorld(new THREE.Vector3(0, 0, at))).sub(s.position), d = v.length();
-    const k = clamp((0.86 - d) / 0.2, 0, 1); if (!k) return;
+    const v = this.j.spine.worldToLocal(this.j.wrR.localToWorld(new THREE.Vector3(0, 0, at))).sub(this.j.shL.position), k = clamp((0.86 - v.length()) / 0.2, 0, 1); if (k) this.reach(v, k);
+  }
+  /** 左臂伸到離肩膀 v 的位置，k 是套用程度 */
+  private reach(v: THREE.Vector3, k: number) {
+    const s = this.j.shL, e = this.j.elL, d = v.length();
     const r = clamp(d, 0.16, 0.595), bend = -(Math.PI - Math.acos(clamp((0.18 - r * r) / 0.18, -1, 1)));
     const hand = new THREE.Vector3(0, -0.3 - 0.3 * Math.cos(bend), -0.3 * Math.sin(bend)).normalize();
     s.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(hand, v.normalize()), k);
@@ -288,7 +306,7 @@ export class Rig {
 
   fade(o: number) { o *= this.look.alpha ?? 1; for (const m of this.mats) { m.transparent = o < 1; m.opacity = o; } }
   dispose() {
-    this.root.removeFromParent();
+    this.flask?.dispose(); this.root.removeFromParent();
     this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     this.mats.forEach((m) => m.dispose());
   }

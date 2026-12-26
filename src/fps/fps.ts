@@ -6,6 +6,7 @@ import type { Game } from '../game';
 import type { Enemy } from '../actors/enemy';
 import { paint } from '../actors/rig';
 import { signal } from '../signal';
+import { Flask, sip } from '../flask';
 import { glowTex } from '../world/textures';
 import { IRON, LINE, REACH, ironSight, partMesh } from './attach';
 import { BARE, GUNS, GUN_IDS, ownedGuns, ownsGun, type GunDef, type GunId } from './guns';
@@ -37,6 +38,7 @@ export class Fps {
   private models: Record<GunId, Model>; private vm = new THREE.Group(); private kick = 0; private roll = 0; private swayX = 0; private swayY = 0; private bob = 0; private py = 0; private pp = 0; private low = 0; private lift = 0;
   private flash: THREE.Sprite; private light = new THREE.PointLight(0xffb060, 0, 14, 1.8); private flashT = 0;
   private tracers: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number }[] = []; private shells: { m: THREE.Mesh; v: THREE.Vector3; t: number; spin: number }[] = []; private holes: THREE.InstancedMesh; private holeI = 0; private ti = 0; private si = 0;
+  private flask = new Flask(); private cup = new THREE.Group();
   /** 給介面用：命中標記 */
   mark = { t: 0, kill: false, head: false };
 
@@ -64,6 +66,8 @@ export class Fps {
     this.holes = new THREE.InstancedMesh(new THREE.CircleGeometry(0.045, 8), new THREE.MeshBasicMaterial({ color: 0x0c0b0a, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), 60); this.holes.frustumCulled = false; g.scene.add(this.holes); this.clear();
     this.dot = new THREE.Sprite(signal(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff3020, transparent: true, depthWrite: false, fog: false }))); this.dot.visible = false; g.scene.add(this.dot);
     addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) this.flip(); }); addEventListener('mousedown', (e) => { if (e.button === 3) this.flip(); });
+    // 喝藥用的左手：手套、手臂和瓶子，平常藏著
+    const sl = 0x33404a, gl = 0x2a2320; this.cup.add(this.flask.group, new THREE.Mesh(mergeGeometries([bx(0.05, 0.1, 0.1, gl, -0.07, -0.02, 0.0), bx(0.09, 0.024, 0.03, gl, -0.02, 0.012, -0.07), bx(0.09, 0.024, 0.03, gl, -0.02, -0.022, -0.07), bx(0.09, 0.024, 0.03, gl, -0.02, -0.052, -0.062), bx(0.03, 0.05, 0.07, gl, -0.045, 0.01, 0.055), limb([-0.075, -0.05, 0.02], [-0.16, -0.2, 0.13], 0.036, 0.048, 0x4c5058), limb([-0.16, -0.2, 0.13], [-0.34, -0.5, 0.38], 0.054, 0.072, sl)]), cloth)); this.cup.visible = false; this.vm.add(this.cup);
     this.refit(); this.refill(); this.drawT = this.def.draw;
   }
   /** 依存檔重新套用配件：數值、模型、瞄準線、槍口位置 */
@@ -253,6 +257,9 @@ export class Fps {
     if (M.act && D.bolt) { const c = this.since < 0.95 && !u ? this.since : 0, back = sm(clamp((c - 0.26) / 0.16, 0, 1)) * (1 - sm(clamp((c - 0.55) / 0.18, 0, 1))), up = sm(clamp((c - 0.16) / 0.1, 0, 1)) * (1 - sm(clamp((c - 0.73) / 0.12, 0, 1))); M.act.position.set(0, 0, back * 0.075); M.act.rotation.z = up * 0.9; M.act.position.y = up * 0.012; rz += up * 0.14 * (1 - A); rx += up * 0.05; }
     // 泵動：往後拉、再推回去，左手跟著前護木走
     if (M.act && D.pump) { this.pumpT += dt; const c = u ? 0 : this.pumpT, back = sm(clamp((c - 0.24) / 0.13, 0, 1)) * (1 - sm(clamp((c - 0.42) / 0.14, 0, 1))); M.act.position.z = back * 0.1; M.hand.position.z += back * 0.1; rz += back * 0.07 * (1 - A); rx += back * 0.05; }
+    // 喝藥：槍壓到畫面外，左手把瓶子舉到面前往嘴邊倒
+    const su = p.sip; this.cup.visible = su >= 0; M.hand.visible = su < 0;
+    if (su >= 0) { const { raise, tilt, left } = sip(su); this.flask.group.visible = true; this.flask.level(left); this.cup.position.set(lerp(-0.2, 0.02, raise), lerp(-0.62, -0.2, raise) + tilt * 0.07, lerp(-0.5, -0.46, raise) + tilt * 0.1); this.cup.rotation.set(0.1 + tilt * 0.95, 0.1 * raise, lerp(0.5, -0.12, raise)); oy -= 0.16 * raise; }
     const hip = new THREE.Vector3(0.2, -0.235, -0.5), sg = this.kit.sight as keyof typeof LINE | undefined, aim = new THREE.Vector3(0, -(sg ? MOUNT[this.id].rail[0] + LINE[sg] : M.sight), sg ? -0.24 : M.eye), q = M.root.position.copy(hip).lerp(aim, sm(clamp(A, 0, 1)));
     q.x += bx2 + this.swayX * (1 - A * 0.8); q.y += by + this.swayY * (1 - A * 0.8) + oy + this.lift - dr * 0.4 - this.low * 0.12; q.z += this.kick * D.kick * (1 - A * 0.35);
     M.root.rotation.set(rx + this.kick * 0.055 * (1 - A * 0.75) - dr * 0.9 - this.low * 0.42, ry + this.low * 0.65 + this.swayX * 0.6 * (1 - A), rz + this.roll * (1 - A * 0.6) + this.swayX * 0.9 * (1 - A) + this.low * 0.25);

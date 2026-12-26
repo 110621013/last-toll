@@ -20,6 +20,7 @@ python e2e/flow.py
 | `audio.py` | 音效有輸出，被瀏覽器暫停後會恢復 | 改 `audio.ts` 之後 |
 | `keys.py`、`status.py` | 按鍵設定、鐘火、角色頁、難度、作弊存檔隔離 | 改介面之後 |
 | `parts.py` | 配件撿取、更換、滾輪、倍鏡、消音，並輸出外觀截圖 | 改配件之後 |
+| `drink.py` | 喝鐘火瓶的動作、時機、被打斷時的收尾 | 改 `rig.ts`、`flask.ts` 或回復之後 |
 | `guns.py` | 寶箱、十把槍的特性、每把槍的外觀與紅點截圖 | 改槍或寶箱之後 |
 | `fps.py`、`fps_boss.py` | 射擊命中、後座、頭目遠距離出招分布 | 改 `src/fps/` 之後 |
 | `shots.py`、`docs.py` | 各關截圖；`docs.py` 會覆蓋 `docs/4～6.jpg` | 改美術之後，要用眼睛看 |

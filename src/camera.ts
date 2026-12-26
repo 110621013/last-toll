@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { KEY_TURN } from './config';
 import { angDiff, clamp, damp } from './core/math';
+import { sip } from './flask';
 import { EYE, FOV } from './fps/fps';
 import type { Game } from './game';
 
@@ -21,7 +22,7 @@ export class CameraRig {
     const h = p.dead ? 0.3 : p.state === 'rest' ? 0.95 : p.state === 'broken' ? 1.05 : EYE; this.eye += (h - this.eye) * damp(p.dead ? 5 : 20, dt); this.tilt += ((p.dead ? 1.1 : (p.state === 'stagger' ? 0.09 : 0)) - this.tilt) * damp(p.dead ? 5 : 16, dt);
     this.feet = Math.abs(p.pos.y - this.feet) > 1.5 || !p.grounded ? p.pos.y : this.feet + (p.pos.y - this.feet) * damp(18, dt);
     this.cam.position.set(p.pos.x, this.feet + this.eye, p.pos.z); this.cam.rotation.order = 'YXZ'; this.sh *= 1 - damp(8, dt); const q = this.sh * 0.05;
-    this.cam.rotation.set(clamp(-this.pitch + F.rx, -1.55, 1.55) + Math.sin(this.t * 71) * q, this.yaw + Math.PI - F.ry + Math.sin(this.t * 63) * q, this.tilt + Math.sin(this.t * 57) * q);
+    this.cam.rotation.set(clamp(-this.pitch + F.rx + (p.sip >= 0 ? sip(p.sip).tilt * 0.07 : 0), -1.55, 1.55) + Math.sin(this.t * 71) * q, this.yaw + Math.PI - F.ry + Math.sin(this.t * 63) * q, this.tilt + Math.sin(this.t * 57) * q);
     const fov = FOV + (F.fovAds - FOV) * F.ads + (p.sprinting ? 5 : 0); if (Math.abs(this.cam.fov - fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * damp(18, dt); this.cam.updateProjectionMatrix(); }
   }
   update(dt: number) {
