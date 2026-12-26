@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { DIFFICULTY, levelCost, type Action, type Difficulty } from '../config';
+import { DIFFICULTY, levelCost, statsOf, type Action, type Difficulty } from '../config';
 import { CHEAT } from '../core/save';
 import { GUNS, GUN_IDS, ownsGun, type GunId } from '../fps/guns';
 import { PARTS, PART_IDS, SLOTS, SLOT_IDS, fits, loadout, missing, ownsPart, partName, type PartId, type Slot } from '../fps/parts';
@@ -130,8 +130,9 @@ export class UI {
   /** 鐘火：升級、歇息、離開各自獨立，坐下本身不會重置任何東西 */
   bonfire(rested = false) {
     const g = this.g, s = g.save, cost = levelCost(s.lv), can = s.embers >= cost;
+    const up = (k: 'vig' | 'end' | 'str') => { const a = statsOf(s), b = statsOf({ ...s, [k]: s[k] + 1 }); return k === 'vig' ? `+${b.hp - a.hp}` : k === 'end' ? `+${b.stamina - a.stamina}` : `+${((b.atk - a.atk) * (1 + g.player.bonus.atk)).toFixed(3)}`; };
     const r = (k: 'vig' | 'end' | 'str', t: string, d: string) => `<div class="row"><span>${t} ${s[k]}<small>${d}</small></span><button data-a="${k}" ${can ? '' : 'disabled'}>提升</button></div>`;
-    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>${g.fps?.def.name ?? g.player.weapon.name}<small>${this.engraved()}</small></span><button data-a="arms">${g.fps ? '換槍與配件' : '武器與銘刻'}</button></div><div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button>${reachedLevel(s) ? '<button data-a="map">前往其他關卡</button>' : ''}${unlocked(s) ? '<button data-a="cyc">多周目與強度</button>' : ''}</div></div>`);
+    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 ${up('vig')}`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 ${up('end')}`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 ${up('str')}`)}<div class="row"><span>${g.fps?.def.name ?? g.player.weapon.name}<small>${this.engraved()}</small></span><button data-a="arms">${g.fps ? '換槍與配件' : '武器與銘刻'}</button></div><div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button>${reachedLevel(s) ? '<button data-a="map">前往其他關卡</button>' : ''}${unlocked(s) ? '<button data-a="cyc">多周目與強度</button>' : ''}</div></div>`);
     this.on(n, 'cyc', () => this.cycles(() => { this.bonfire(rested); this.over?.querySelector<HTMLElement>('[data-a=cyc]')?.focus(); }));
     this.on(n, 'map', () => this.map(() => { this.bonfire(rested); this.over?.querySelector<HTMLElement>('[data-a=map]')?.focus(); }));
     for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.bonfire(rested); this.over?.querySelector<HTMLElement>(`[data-a="${k}"]:not(:disabled)`)?.focus(); });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER as P, type PlayerAttack, type PlayerAttackName } from '../config';
+import { PLAYER as P, type PlayerAttack, type PlayerAttackName, statsOf } from '../config';
 import { SPECIAL, WEAPONS, bonus, equipped, type WeaponDef, type WeaponId } from '../weapons';
 import { angDiff, clamp, damp, turn } from '../core/math';
 import { FPS } from '../core/save';
@@ -53,8 +53,8 @@ export class Player {
   }
   applyStats() {
     const s = this.g.save, b = this.bonus = bonus(FPS ? { ...s, runes: {} } : s);
-    this.maxHp = P.hp + s.vig * 14 + b.hp; this.maxStamina = P.stamina + s.end * 8 + b.stamina;
-    this.atkMul = (1 + s.str * 0.08 + s.stones * 0.15) * (1 + b.atk); this.maxFlasks = P.flasks + s.shards;
+    const q = statsOf(s); this.maxHp = q.hp + b.hp; this.maxStamina = q.stamina + b.stamina;
+    this.atkMul = q.atk * (1 + b.atk); this.maxFlasks = P.flasks + s.shards;
     this.hp = Math.min(this.hp, this.maxHp); this.stamina = Math.min(this.stamina, this.maxStamina);
   }
   spawnAt(x: number, z: number, yaw: number) {
@@ -140,7 +140,7 @@ export class Player {
       case 'heal':
         for (const [at, n] of [[0.12, 'cork'], [0.36, 'gulp'], [0.55, 'gulp'], [0.73, 'gulp']] as const) if (this.t >= at && this.t - dt < at) g.audio.play(n);
         slide(w.x * 1.2, w.z * 1.2); face(6); this.rig.sipping(this.sip); this.rig.pose(POSES.heal, dt, 10, w.lengthSq() ? 1.2 : 0);
-        if (this.t > 0.55 && !this.healed) { this.healed = true; this.flasks--; this.hp = Math.min(this.maxHp, this.hp + (P.healAmount + g.save.vig * 4) * (1 + this.bonus.heal)); g.audio.play('heal'); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 36, 0xffc860, 1.8, 0.09, 1.1, 1.6); }
+        if (this.t > 0.55 && !this.healed) { this.healed = true; this.flasks--; this.hp = Math.min(this.maxHp, this.hp + statsOf(g.save).heal * (1 + this.bonus.heal)); g.audio.play('heal'); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 36, 0xffc860, 1.8, 0.09, 1.1, 1.6); }
         if (this.t > 1.05) this.set('move');
         break;
       case 'stagger': slide(this.vel.x * (1 - damp(6, dt)), this.vel.z * (1 - damp(6, dt))); this.rig.pose(POSES.stagger, dt, 20); if (this.t > 0.42) this.set('move'); break;

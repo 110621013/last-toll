@@ -27,7 +27,7 @@ for(const j of [0,1]){const e=arena('elaine');g.enemies=[];e.rig.root.visible=fa
 // 輕攻擊連段打死空殼
 {const e=arena('husk');let n=0;for(;n<12&&e.alive;n++){P.hp=P.maxHp;P.stamina=100;g.lock=e;I.sim('light');adv(.45)}ok('kill husk',!e.alive,`swings~${n}`);ok('embers',g.save.embers===12)}
 // 耐力耗盡、回復、破防
-{const e=arena('husk');g.enemies=[];P.stamina=5;I.sim('roll');adv(.05);const a=P.state;adv(.8);I.sim('roll');P.stamina=-5;P.stamDelay=1;adv(.05);ok('stamina gates roll',a==='roll'&&P.state!=='roll');adv(3);P.hp=20;const f=P.flasks;I.sim('heal');adv(1.2);ok('heal',P.hp===85&&P.flasks===f-1,`${P.hp}`);P.stamina=5;P.yaw=Math.PI;I.sim('guard',true);adv(.4);P.stamina=3;P.receive({dmg:30,posture:30,stamina:40,x:52,z:75,knock:3});ok('guard break',P.state==='broken');I.release('guard')}
+{const e=arena('husk');g.enemies=[];P.stamina=5;I.sim('roll');adv(.05);const a=P.state;adv(.8);I.sim('roll');P.stamina=-5;P.stamDelay=1;adv(.05);ok('stamina gates roll',a==='roll'&&P.state!=='roll');adv(3);P.hp=20;const f=P.flasks;I.sim('heal');adv(1.2);ok('heal',P.hp===70&&P.flasks===f-1,`${P.hp}`);P.stamina=5;P.yaw=Math.PI;I.sim('guard',true);adv(.4);P.stamina=3;P.receive({dmg:30,posture:30,stamina:40,x:52,z:75,knock:3});ok('guard break',P.state==='broken');I.release('guard')}
 // 走圖：沿 BFS 走到拉桿、霧門（關門狀態）
 const walk=(tx,tz,max=500)=>{ // 玩家流程用物理移動
  const G=g.world.grid,C=2;let t=0;const D=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -54,7 +54,7 @@ out.push(names.join(' | '));
 g.gen++;lv(1);g.enemies.forEach(e=>e.dispose());g.enemies=[];g.boss=undefined;g.save.embers=77;P.pos.set(49.5,0,94);adv(.1);g.cam.yaw=-Math.PI/2;I.sim('forward',true);adv(2.5);I.release('forward');ok('pit death',P.dead);
 await new Promise(r=>setTimeout(r,4200));adv(.5);ok('respawn',!P.dead&&P.hp===P.maxHp&&g.save.embers===0);const s=g.stain;ok('stain on safe ground',s&&s.y>-1,s&&`${s.x.toFixed(1)},${s.y},${s.z.toFixed(1)}`);P.pos.set(s.x,s.y,s.z);adv(.2);I.sim('interact');adv(.1);ok('recover embers',g.save.embers===77);
 // 鐘火
-g.save.embers=500;const bf=g.world.b.bonfire;P.pos.set(bf.x,0,bf.z+1.4);adv(.4);I.sim('interact');adv(.05);ok('rest panel',g.mode==='panel');const m=P.maxHp;document.querySelector('[data-a=vig]').click();ok('level up',P.maxHp===m+14&&g.save.embers<500);document.querySelector('[data-a=ok]').click();ok('stand',g.mode==='play'&&P.state==='move');
+g.save.embers=500;const bf=g.world.b.bonfire;P.pos.set(bf.x,0,bf.z+1.4);adv(.4);I.sim('interact');adv(.05);ok('rest panel',g.mode==='panel');const m=P.maxHp;document.querySelector('[data-a=vig]').click();ok('level up',P.maxHp===m+9&&g.save.embers<500);document.querySelector('[data-a=ok]').click();ok('stand',g.mode==='play'&&P.state==='move');
 // 追逐：敵人會繞路
 lv(0);{const e=g.enemies.find(e=>e.spawn.type==='knight');g.enemies.forEach(x=>{if(x!==e)x.dispose()});g.enemies=[e];g.boss=undefined;P.spawnAt(60,82,0);e.def.aggro=99;e.wake();let md=99;adv(9,()=>{P.hp=P.maxHp;md=Math.min(md,e.pos.distanceTo(P.pos))});ok('chase over ramp',md<4,md.toFixed(1))}
 return out}'''

@@ -7,7 +7,7 @@ def f(pg):
     ev = pg.evaluate; pg.goto(URL + '?debug&fps'); ev(SETUP); pg.click('[data-a=new]'); ev("adv(1)")
     ev("()=>{const g=game;g.enemies.forEach(e=>e.dispose());g.enemies=[];g.boss=undefined;const i=g.world.b.items.find(i=>i.id==='r-keen');g.player.pos.set(i.x,g.world.grid.heightAt(i.x,i.z),i.z);adv(.4);g.input.sim('interact');adv(.1)}")
     ok('撿到配件自動裝上兩把槍', ev("Object.values(game.fps.kit).length===1&&Object.values(game.save.parts.m4).length===1"), pg.locator('.toast').inner_text())
-    ok('符文加成不會生效', ev("()=>{game.save.runes={sword:['r-keen']};game.player.applyStats();return game.player.atkMul}") == 1)
+    ok('符文加成不會生效', ev("()=>{game.save.runes={sword:['r-keen']};game.player.applyStats();return game.player.atkMul}") == .9)
     a = ev("game.fps.id"); pg.mouse.move(300, 200); pg.mouse.wheel(0, 100); pg.wait_for_timeout(150); ev("adv(.1)"); b = ev("game.fps.id"); ok('滾輪不會換槍', a == b, f'{a}->{b}')
     pg.goto(URL + '?debug&fps&cheat'); ev(SETUP); pg.click('[data-a=cont]'); ev("adv(1.5)"); ev("()=>game.fps.swap('ak')"); pg.keyboard.press('Tab')
     before = ev("[game.fps.adsTime,game.fps.mod.up,game.fps.mod.side,game.fps.mod.mag]")

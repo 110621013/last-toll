@@ -1,6 +1,6 @@
 /** 手感數值集中在這裡，調難度先改這個檔 */
 export const PLAYER = {
-  hp: 120, stamina: 100, posture: 100, atk: 1, flasks: 3, healAmount: 65,
+  hp: 105, stamina: 100, posture: 100, atk: 0.9, flasks: 3, healAmount: 50,
   walk: 2.2, run: 4.7, sprint: 6.9, guardWalk: 2.0,
   gravity: 21, jumpSpeed: 7.4, radius: 0.36,
   staminaRegen: 42, staminaDelay: 0.55, guardRegenMul: 0.35,
@@ -36,6 +36,13 @@ export const DIFFICULTY = {
   hard: { name: '困難', text: '傷害更高，敵人更耐打、連段更多，頭目提早進入第二階段', dmg: 1.4, drain: 1.2, hp: 1.2, wait: 0.3, combo: 1.35, attackers: 3, phase2: 0.7, perfect: 0 },
 } as const;
 export type Difficulty = keyof typeof DIFFICULTY;
+
+/** 玩家的成長，一般與射擊模式共用。每點能力的加成，以及每顆磨刃石的攻擊倍率 */
+export const GROWTH = { vig: 9, end: 5, str: 0.05, stone: 0.08, heal: 2 };
+/** 遞減：前 10 點全額，11～20 點一半，之後四分之一。等級可以一直升，但不會強到沒有挑戰 */
+export const soft = (n: number) => Math.min(n, 10) + Math.min(Math.max(0, n - 10), 10) * 0.5 + Math.max(0, n - 20) * 0.25;
+/** 能力值換算成實際數值，不含符文 */
+export const statsOf = (s: { vig: number; end: number; str: number; stones: number }) => ({ hp: Math.round(PLAYER.hp + soft(s.vig) * GROWTH.vig), stamina: Math.round(PLAYER.stamina + soft(s.end) * GROWTH.end), atk: PLAYER.atk * (1 + soft(s.str) * GROWTH.str + s.stones * GROWTH.stone), heal: Math.round(PLAYER.healAmount + soft(s.vig) * GROWTH.heal) });
 
 export const levelCost = (lv: number) => Math.round(90 + lv * 55 + lv * lv * 6);
 
