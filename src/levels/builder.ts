@@ -90,7 +90,8 @@ export class LevelBuilder {
     const wx = x * CELL, wz = z * CELL, y = this.grid.visualAt(wx, wz);
     this.props.push({ type, x: wx, z: wz, y, rot, s });
     const r = ({ grave: 0.45, pillar: 0.65, stump: 0.65, tree: 0.4, rock: 0.8, crate: 0.6, statue: 0.8, pew: 0, boat: 0.9, post: 0.25, anvil: 0.6, crucible: 0.9, bellshard: 1.3, lantern: 0.3, willow: 0.4, gear: 0.5, pipe: 0.5, door: 0.25, stair: 1.1, chair: 0.35 } as Record<string, number>)[type];
-    if (r) this.grid.solids.push({ x: wx, z: wz, r: r * s });
+    const h = ({ grave: 1.1, pillar: 5.4, stump: 1.6, tree: 3, rock: 1, crate: 1.2, statue: 3.8, boat: 0.6, anvil: 1, crucible: 1.2, bellshard: 2.2, willow: 3.2, gear: 2.4, pipe: 2.4, stair: 1 } as Record<string, number>)[type];
+    if (r) this.grid.solids.push({ x: wx, z: wz, r: r * s, h: h && h * s });
   }
   torch(x: number, z: number) {
     const wx = x * CELL, wz = z * CELL;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { DIFFICULTY, levelCost, type Action, type Difficulty } from '../config';
 import { CHEAT } from '../core/save';
+import { GUNS, GUN_IDS, type GunId } from '../fps/guns';
 import { clamp } from '../core/math';
 import type { Game } from '../game';
 import { RUNES, RUNE_IDS, SPECIAL, WEAPONS, WEAPON_IDS, equipped, inscribed, ownsRune, ownsWeapon, runeSlots } from '../weapons';
@@ -42,10 +43,19 @@ export class UI {
   private set(p: HTMLElement, sel: string, k: number) { const s = `scaleX(${clamp(k, 0, 1)})`; p.querySelectorAll<HTMLElement>(`${sel} i, ${sel} b`).forEach((e) => { if (e.style.transform !== s) e.style.transform = s; }); }
   private project(o: THREE.Vector3): [number, number] | null { this.v.copy(o).project(this.g.cam.cam); return this.v.z > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1 ? null : [(this.v.x * 0.5 + 0.5) * innerWidth, (-this.v.y * 0.5 + 0.5) * innerHeight]; }
 
+  // ── 射擊模式：準星、彈藥、擊殺訊息
+  private cross = el('cross', '<i></i><i></i><i></i><i></i>'); private hitm = el('hitm', '<i></i><i></i><i></i><i></i>'); private ammo = el('ammo', '<b></b><span>／∞</span><small></small>'); private feed = el('feed'); private armed = false;
+  private fpsHud() {
+    const F = this.g.fps!, p = this.g.player; if (!this.armed) { this.armed = true; this.hud.append(this.cross, this.hitm, this.ammo, this.feed); }
+    const px = (Math.tan((F.spread * Math.PI) / 180) / Math.tan((this.g.cam.cam.fov * Math.PI) / 360)) * innerHeight * 0.5; this.cross.style.setProperty('--gap', `${(px + 3).toFixed(1)}px`); this.cross.style.opacity = String(p.dead || p.state === 'roll' ? 0 : clamp(1 - F.ads * 1.6, 0, 1));
+    this.hitm.style.opacity = String(clamp(F.mark.t / 0.15, 0, 1)); this.hitm.className = `hitm${F.mark.kill ? ' kill' : F.mark.head ? ' head' : ''}`;
+    const n = F.ammo[F.id], t = F.reloadT > 0 ? '…' : String(n), b = this.ammo.firstElementChild as HTMLElement; if (b.textContent !== t) b.textContent = t; b.classList.toggle('low', n <= 8); const l = this.ammo.lastElementChild!, name = F.reloadT > 0 ? '換彈中' : F.def.name; if (l.textContent !== name) l.textContent = name;
+  }
+  kill(gun: string, name: string, head: boolean) { const e = el('', `你 <em>${gun}${head ? ' ⌖' : ''}</em> ${name}`); this.feed.append(e); while (this.feed.children.length > 5) this.feed.firstElementChild!.remove(); setTimeout(() => e.remove(), 4500); }
   /** 鐘印層數 */
   private marks(p: HTMLElement, n: number) { const e = p.querySelector('.mk')!, t = '◆'.repeat(n); if (e.textContent !== t) e.textContent = t; }
   update(dt: number) {
-    const g = this.g, p = g.player;
+    const g = this.g, p = g.player; if (g.fps) this.fpsHud();
     const w = this.bars.children as HTMLCollectionOf<HTMLElement>;
     const lim = innerWidth * 0.55; w[0].style.width = `${Math.min(lim, p.maxHp * 2.1)}px`; w[1].style.width = `${Math.min(lim, p.maxStamina * 2.1)}px`; w[2].style.width = '210px';
     this.set(this.bars, '.hp', p.hp / p.maxHp); this.set(this.bars, '.st', p.stamina / p.maxStamina); this.set(this.bars, '.po', p.posture / 100); w[2].classList.toggle('hot', p.posture > 70);
@@ -58,8 +68,8 @@ export class UI {
     const b = g.boss, bo = !!b && b.awake; this.boss.classList.toggle('hide', !bo);
     if (bo) { this.boss.querySelector('h3')!.textContent = b!.def.boss!.title; this.set(this.boss, '.hp', b!.hp / b!.def.hp); this.set(this.boss, '.po', b!.posture / b!.def.posture); this.marks(this.boss, b!.marks); }
     const L = g.lock, lp = L && this.project(L.center(new THREE.Vector3())); this.lockEl.classList.toggle('hide', !lp || L!.state === 'broken'); if (lp) this.lockEl.style.translate = `${lp[0]}px ${lp[1]}px`;
-    const br = g.nearestBroken(p.pos, 6), bp = br && this.project(br.center(new THREE.Vector3(), 0.55)); this.crit.classList.toggle('hide', !bp); if (bp) this.crit.style.translate = `${bp[0]}px ${bp[1]}px`;
-    const wk = g.settings.hints && b?.alive ? g.hazards.warning ?? b.warning : null, wp = wk && wk !== 'guard' ? this.project(this.v2.set(p.pos.x, p.pos.y + 2.25, p.pos.z)) : null;
+    const br = g.fps ? undefined : g.nearestBroken(p.pos, 6), bp = br && this.project(br.center(new THREE.Vector3(), 0.55)); this.crit.classList.toggle('hide', !bp); if (bp) this.crit.style.translate = `${bp[0]}px ${bp[1]}px`;
+    const wk = g.settings.tells && b?.alive ? g.hazards.warning ?? b.warning : null, wp: [number, number] | null = wk && wk !== 'guard' ? g.fps ? [innerWidth / 2, innerHeight * 0.66] : this.project(this.v2.set(p.pos.x, p.pos.y + 2.25, p.pos.z)) : null;
     this.peril.classList.toggle('hide', !wp); if (wp) { this.peril.textContent = wk === 'jump' ? '跳' : wk === 'wait' ? '停' : '避'; this.peril.dataset.k = wk!; this.peril.style.translate = `${wp[0]}px ${wp[1]}px`; }
     let n = 0;
     for (const e of g.enemies) { if (n >= this.foes.length || e.isBoss || !e.alive || (e.showBar <= 0 && e !== L)) continue; const q = this.project(e.center(new THREE.Vector3(), 1.16)); if (!q) continue; const f = this.foes[n++]; f.classList.remove('hide'); f.style.translate = `${q[0]}px ${q[1]}px`; this.set(f, '.hp', e.hp / e.def.hp); this.set(f, '.po', e.posture / e.def.posture); this.marks(f, e.marks); }
@@ -79,6 +89,7 @@ export class UI {
   /** 依目前鍵位產生操作說明 */
   private keyHelp() {
     const k = this.g.input.keys, j = (a: Action) => k[a].map(keyName).join(' / ') || '未設定';
+    if (this.g.fps) return ([[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], ['滑鼠', '瞄準'], [j('light'), '射擊'], [j('heavy'), '按住開鏡'], [j('guard'), '換彈'], [j('lock') + ' / 1 2', '換槍'], [j('roll'), '翻滾，按住衝刺'], [j('jump'), '跳躍'], [j('heal'), '回復'], [j('interact'), '互動'], [j('menu'), '角色與槍'], ['Esc', '選單']] as [string, string][]).map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
     const rows: [string, string][] = [[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], [`滑鼠 / ${keyName(k.camLeft[0] ?? '?')} ${keyName(k.camRight[0] ?? '?')}`, '視角，鎖定時換目標'], ...ACTIONS.slice(0, 9).map(([a, t]): [string, string] => [j(a), t]), ['Esc', '選單／離開']];
     return rows.map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
   }
@@ -89,27 +100,32 @@ export class UI {
   private on(n: HTMLElement, id: string, f: () => void) { n.querySelector(`[data-a="${id}"]`)?.addEventListener('click', () => { this.g.audio.play('ui'); f(); }); }
 
   title(hasSave: boolean) {
-    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll${CHEAT ? '　作弊模式（使用獨立存檔）' : ''}</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}<button data-a="new">新的旅程</button><button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。按住翻滾可衝刺，鎖定後左右滑動換目標。</div><div class="keys">${this.keyHelp()}</div>`);
-    this.on(n, 'cont', () => this.g.begin(false)); this.on(n, 'new', () => { if (!hasSave || n.querySelector('[data-a=new]')!.textContent === '確定覆蓋存檔？') this.g.begin(true); else n.querySelector('[data-a=new]')!.textContent = '確定覆蓋存檔？'; }); this.on(n, 'set', () => this.settings(() => this.title(hasSave)));
+    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll${this.g.fps ? '　射擊模式（使用獨立存檔）' : ''}${CHEAT ? '　作弊模式（使用獨立存檔）' : ''}</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}<button data-a="new">新的旅程</button>${this.g.fps ? `<button data-a="gun">槍：${this.g.fps.def.name}</button>` : ''}<button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。按住翻滾可衝刺，鎖定後左右滑動換目標。</div><div class="keys">${this.keyHelp()}</div>`);
+    this.on(n, 'cont', () => this.g.begin(false)); this.on(n, 'new', () => { if (!hasSave || n.querySelector('[data-a=new]')!.textContent === '確定覆蓋存檔？') this.g.begin(true); else n.querySelector('[data-a=new]')!.textContent = '確定覆蓋存檔？'; }); this.on(n, 'set', () => this.settings(() => this.title(hasSave))); this.on(n, 'gun', () => { this.g.fps!.swap(); n.querySelector('[data-a=gun]')!.textContent = `槍：${this.g.fps!.def.name}`; });
     this.open(n);
   }
   private settings(back: () => void) {
     const s = this.g.settings;
-    const n = el('panel', `<div class="card"><h2>設定</h2><label class="row">滑鼠靈敏度<input type="range" min=".2" max="3" step=".05" value="${s.sens}" data-k="sens"></label><label class="row">音量<input type="range" min="0" max="1" step=".05" value="${s.volume}" data-k="volume"></label><div class="row"><span>難度<small data-dt>${DIFFICULTY[s.difficulty].text}</small></span><button data-a="d">${DIFFICULTY[s.difficulty].name}</button></div><div class="row"><span>畫質<small>切換後於下次載入關卡生效</small></span><button data-a="q">${s.quality === 'high' ? '高' : '低'}</button></div><div class="row"><span>招式預警<small>頭目招式的地面範圍與「跳／避」提示。武器光色不受影響</small></span><button data-a="h">${s.hints ? '開' : '關'}</button></div><div class="acts"><button data-a="keys" class="kb">按鍵設定</button><button data-a="back">返回</button></div></div>`);
+    const n = el('panel', `<div class="card"><h2>設定</h2><label class="row">滑鼠靈敏度<input type="range" min=".2" max="3" step=".05" value="${s.sens}" data-k="sens"></label><label class="row">音量<input type="range" min="0" max="1" step=".05" value="${s.volume}" data-k="volume"></label><div class="row"><span>難度<small data-dt>${DIFFICULTY[s.difficulty].text}</small></span><button data-a="d">${DIFFICULTY[s.difficulty].name}</button></div><div class="row"><span>畫質<small>切換後於下次載入關卡生效</small></span><button data-a="q">${s.quality === 'high' ? '高' : '低'}</button></div><div class="row"><span>招式預警<small>頭目招式的地面範圍與「跳／避」提示。武器光色不受影響</small></span><button data-a="h">${s.tells ? '開' : '關'}</button></div><div class="acts">${this.g.fps ? '' : '<button data-a="keys" class="kb">按鍵設定</button>'}<button data-a="back">返回</button></div></div>`);
     n.querySelectorAll<HTMLInputElement>('input').forEach((i) => i.addEventListener('input', () => { s[i.dataset.k as 'sens' | 'volume'] = +i.value; this.g.applySettings(); }));
     this.on(n, 'd', () => { const l = Object.keys(DIFFICULTY) as Difficulty[]; s.difficulty = l[(l.indexOf(s.difficulty) + 1) % l.length]; const d = DIFFICULTY[s.difficulty]; n.querySelector('[data-a=d]')!.textContent = d.name; n.querySelector('[data-dt]')!.textContent = d.text; this.g.applySettings(); });
-    this.on(n, 'q', () => { s.quality = s.quality === 'high' ? 'low' : 'high'; n.querySelector('[data-a=q]')!.textContent = s.quality === 'high' ? '高' : '低'; this.g.applySettings(); }); this.on(n, 'h', () => { s.hints = !s.hints; n.querySelector('[data-a=h]')!.textContent = s.hints ? '開' : '關'; this.g.applySettings(); }); this.on(n, 'keys', () => this.bindings(() => this.settings(back))); this.on(n, 'back', back); this.open(n, back);
+    this.on(n, 'q', () => { s.quality = s.quality === 'high' ? 'low' : 'high'; n.querySelector('[data-a=q]')!.textContent = s.quality === 'high' ? '高' : '低'; this.g.applySettings(); }); this.on(n, 'h', () => { s.tells = !s.tells; n.querySelector('[data-a=h]')!.textContent = s.tells ? '開' : '關'; this.g.applySettings(); }); this.on(n, 'keys', () => this.bindings(() => this.settings(back))); this.on(n, 'back', back); this.open(n, back);
   }
   pause() {
     const n = el('panel', `<div class="card"><h2>暫停</h2><div class="keys">${this.keyHelp()}</div><div class="acts"><button data-a="res">繼續</button><button data-a="arms">角色與武器</button><button data-a="set">設定</button><button data-a="quit">回到標題</button></div></div>`);
     this.on(n, 'res', () => this.g.resume()); this.on(n, 'arms', () => this.arms(() => this.pause())); this.on(n, 'set', () => this.settings(() => this.pause())); this.on(n, 'quit', () => this.g.toTitle()); this.open(n, () => this.g.resume());
+  }
+  /** 同一個頭目死三次後的提醒 */
+  tellsTip(name: string, done: () => void) {
+    const n = el('panel', `<div class="card"><h2>${name}有點難？</h2><p>可以打開「招式預警」。頭目出招時，地上會畫出攻擊範圍，並提示該跳還是該避。\n\n之後也能在「設定」裡開關，難度也在那裡調整。</p><div class="acts"><button data-a="yes">打開預警</button><button data-a="no">不用，我可以</button></div></div>`);
+    this.on(n, 'yes', () => { this.g.settings.tells = true; this.g.applySettings(); this.toast('招式預警已開啟'); done(); }); this.on(n, 'no', done); this.open(n, done);
   }
   note(title: string, text: string) { const n = el('panel', `<div class="card"><h2>${title}</h2><p>${text}</p><div class="acts"><button data-a="ok">闔上<span class="kb"> (Esc)</span></button></div></div>`); this.on(n, 'ok', () => this.g.resume()); this.open(n, () => this.g.resume()); }
   /** 鐘火：升級、歇息、離開各自獨立，坐下本身不會重置任何東西 */
   bonfire(rested = false) {
     const g = this.g, s = g.save, cost = levelCost(s.lv), can = s.embers >= cost;
     const r = (k: 'vig' | 'end' | 'str', t: string, d: string) => `<div class="row"><span>${t} ${s[k]}<small>${d}</small></span><button data-a="${k}" ${can ? '' : 'disabled'}>提升</button></div>`;
-    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>${g.player.weapon.name}<small>${this.engraved()}</small></span><button data-a="arms">武器與銘刻</button></div><div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button></div></div>`);
+    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>${g.fps?.def.name ?? g.player.weapon.name}<small>${this.engraved()}</small></span><button data-a="arms">武器與銘刻</button></div><div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button></div></div>`);
     for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.bonfire(rested); this.over?.querySelector<HTMLElement>(`[data-a="${k}"]:not(:disabled)`)?.focus(); });
     this.on(n, 'arms', () => this.arms(() => { this.bonfire(rested); this.over?.querySelector<HTMLElement>('[data-a=arms]')?.focus(); })); this.on(n, 'rest', () => g.restAtBonfire()); this.on(n, 'ok', () => g.resume()); this.open(n, () => g.resume());
     if (rested) n.querySelector<HTMLElement>('[data-a=ok]')?.focus();
@@ -120,10 +136,12 @@ export class UI {
     const g = this.g, s = g.save, p = g.player, id = equipped(s), W = WEAPONS[id], on = inscribed(s, id), max = runeSlots(s), have = RUNE_IDS.filter((r) => ownsRune(s, r));
     const hit = (n: 'light1' | 'heavy') => Math.round(W.attacks[n].dmg * p.atkMul * (n === 'heavy' ? 1 + p.bonus.heavy : 1));
     const stats: [string, string | number][] = [['等級', s.lv], ['體魄', s.vig], ['氣息', s.end], ['劍勢', s.str], ['生命', `${Math.ceil(p.hp)}／${p.maxHp}`], ['耐力', p.maxStamina], ['攻擊倍率', p.atkMul.toFixed(2)], ['輕擊傷害', hit('light1')], ['重擊傷害', hit('heavy')], ['格擋漏傷', W.guard.chip ? `${Math.round(W.guard.chip * 100)}%` : '無'], ['完美格擋', `${(W.guard.perfect + g.diff.perfect).toFixed(2)} 秒`], ['鐘火瓶', `${p.flasks}／${p.maxFlasks}`], ['餘燼', s.embers], ['下一級', levelCost(s.lv)]];
-    const list = WEAPON_IDS.map((w) => ownsWeapon(s, w) ? `<button data-w="${w}" ${w === id ? 'class="sel"' : ''}>${WEAPONS[w].name}<small>${w === id ? '裝備中' : inscribed(s, w).map((r) => RUNES[r].ch).join('、') || '　'}</small></button>` : `<button disabled>未取得<small>擊敗${WEAPONS[w].bossName}</small></button>`).join('');
+    const F = g.fps, G = F?.def; if (G) { const at = stats.findIndex(([k]) => k === '輕擊傷害'); stats.splice(at, 4, ['每發傷害', (G.dmg * p.atkMul).toFixed(1)], ['爆頭傷害', (G.dmg * G.head * p.atkMul).toFixed(1)], ['每分鐘射速', G.rpm], ['換彈', `${G.reload} 秒`]); }
+    const list = F ? GUN_IDS.map((w) => `<button data-g="${w}" ${w === F.id ? 'class="sel"' : ''}>${GUNS[w].name}<small>${w === F.id ? '使用中' : '　'}</small></button>`).join('') : WEAPON_IDS.map((w) => ownsWeapon(s, w) ? `<button data-w="${w}" ${w === id ? 'class="sel"' : ''}>${WEAPONS[w].name}<small>${w === id ? '裝備中' : inscribed(s, w).map((r) => RUNES[r].ch).join('、') || '　'}</small></button>` : `<button disabled>未取得<small>擊敗${WEAPONS[w].bossName}</small></button>`).join('');
     const runes = have.map((r) => `<button data-r="${r}" class="${on.includes(r) ? 'sel' : ''}" ${!on.includes(r) && on.length >= max ? 'disabled' : ''}><b>${RUNES[r].ch}</b>${RUNES[r].text}</button>`).join('');
-    const n = el('panel', `<div class="card full"><div class="arms"><div><h2>角色</h2>${s.cheat ? `<div class="cheat">${CH.map(([k, t]) => `<span>${t} ${s[k]}</span><span><button data-c="${k}" data-n="-1">−</button><button data-c="${k}" data-n="1">＋</button><button data-c="${k}" data-n="10">＋10</button></span>`).join('')}</div>` : ''}<dl class="stats">${stats.filter(([k]) => !s.cheat || !['體魄', '氣息', '劍勢', '下一級'].includes(k)).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div><div><h2>武器</h2><div class="list">${list}</div></div><div class="info"><h3>${W.name}</h3><p>${W.desc}</p><dl><dt>特長</dt><dd>${W.trait}</dd><dt>弱點</dt><dd>${W.weak}</dd></dl><h3>銘刻 ${on.length}／${max}</h3>${have.length ? `<div class="runes">${runes}</div>` : '<p>還沒有符文。在各關找發青光的火焰。</p>'}</div></div><div class="acts"><button data-a="back">返回<span class="kb"> (Esc)</span></button></div></div>`);
+    const n = el('panel', `<div class="card full"><div class="arms"><div><h2>角色</h2>${s.cheat ? `<div class="cheat">${CH.map(([k, t]) => `<span>${t} ${s[k]}</span><span><button data-c="${k}" data-n="-1">−</button><button data-c="${k}" data-n="1">＋</button><button data-c="${k}" data-n="10">＋10</button></span>`).join('')}</div>` : ''}<dl class="stats">${stats.filter(([k]) => !s.cheat || !['體魄', '氣息', '劍勢', '下一級'].includes(k)).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div><div><h2>${F ? '槍' : '武器'}</h2><div class="list">${list}</div></div><div class="info"><h3>${(G ?? W).name}</h3><p>${(G ?? W).desc}</p><dl><dt>特長</dt><dd>${(G ?? W).trait}</dd><dt>弱點</dt><dd>${(G ?? W).weak}</dd></dl><h3>銘刻 ${on.length}／${max}</h3>${have.length ? `<div class="runes">${runes}</div>` : '<p>還沒有符文。在各關找發青光的火焰。</p>'}</div></div><div class="acts"><button data-a="back">返回<span class="kb"> (Esc)</span></button></div></div>`);
     const again = (sel: string) => { this.arms(back); this.over?.querySelector<HTMLElement>(sel)?.focus(); };
+    n.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => b.addEventListener('click', () => { F!.swap(b.dataset.g as GunId); again(`[data-g=${b.dataset.g}]`); }));
     n.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => b.addEventListener('click', () => { const w = b.dataset.w as typeof id; if (w !== id) g.equip(w); again(`[data-w=${w}]`); }));
     n.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { const r = b.dataset.r as (typeof have)[number]; g.inscribe(id, r); again(`[data-r=${r}]`); }));
     n.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => b.addEventListener('click', () => { g.cheatStat(b.dataset.c as 'vig', +b.dataset.n!); again(`[data-c=${b.dataset.c}][data-n="${b.dataset.n}"]`); }));

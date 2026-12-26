@@ -1,5 +1,6 @@
 import type { Action } from '../config';
 import { clamp } from '../core/math';
+import { FPS } from '../core/save';
 import type { Game } from '../game';
 
 /** 動作、文字、直徑、距右、距下（px，會隨螢幕縮放） */
@@ -24,7 +25,9 @@ export class Touch {
     const L = this.layer, i = g.input;
     L.className = 'touch hide';
     this.stick.className = 'stick hide'; this.stick.innerHTML = '<i></i>'; L.append(this.stick);
-    for (const [a, t, d, r, b] of BUTTONS) {
+    const gun: Partial<Record<Action, string>> = { light: '射擊', heavy: '開鏡', guard: '換彈', lock: '換槍' };
+    for (const [a, t0, d, r, b] of BUTTONS) {
+      const t = (FPS && gun[a]) || t0;
       const e = document.createElement('div'); e.className = `tb ${a}`; e.textContent = t; e.style.cssText = `--d:${d};--r:${r};--b:${b}`;
       if (a === 'heal') this.heal = e;
       e.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); e.setPointerCapture(ev.pointerId); e.classList.add('dn'); i.press(a); });

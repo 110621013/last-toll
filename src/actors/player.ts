@@ -93,12 +93,12 @@ export class Player {
       case 'move': {
         if (this.tryActions(w)) break;
         const was = this.guarding;
-        this.guarding = i.held('guard') && this.grounded && this.stamina > -10;
+        this.guarding = !g.fps && i.held('guard') && this.grounded && this.stamina > -10;
         this.guardT = this.guarding ? (was ? this.guardT + dt : 0) : 99;
         this.sprinting = i.held('roll') && this.rolled && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
         if (!i.held('roll')) this.rolled = false;
         if (this.sprinting) { this.stamina -= P.sprintCost * dt; this.stamDelay = 0.3; }
-        const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run * Math.max(0.4, this.push) * (this.soaked > 0 ? 0.62 : 1), k = damp(this.grounded ? 14 : 2.5, dt);
+        const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run * Math.max(0.4, this.push) * (this.soaked > 0 ? 0.62 : 1) * (g.fps && !this.sprinting ? g.fps.pace : 1), k = damp(this.grounded ? 14 : 2.5, dt);
         slide(this.vel.x + (w.x * max - this.vel.x) * k, this.vel.z + (w.z * max - this.vel.z) * k);
         speed = Math.hypot(this.vel.x, this.vel.z);
         if (lock && !this.sprinting) {
@@ -144,7 +144,7 @@ export class Player {
       case 'rest': slide(0, 0); this.rig.pose(POSES.rest, dt, 6); break;
       case 'dead': slide(this.vel.x * (1 - damp(5, dt)), this.vel.z * (1 - damp(5, dt))); this.rig.pose(POSES.dead, dt, 7); break;
     }
-    this.physics(dt);
+    this.physics(dt); if (g.fps && !this.dead) this.yaw = g.cam.yaw;
     this.rig.root.position.copy(this.pos); this.rig.root.rotation.y = this.yaw;
   }
 
@@ -162,7 +162,7 @@ export class Player {
       if (this.state !== 'move') this.set('move');
       g.audio.play('jump'); return true;
     }
-    if (this.stamina > 0 && (i.peek('light') || i.peek('heavy'))) {
+    if (!g.fps && this.stamina > 0 && (i.peek('light') || i.peek('heavy'))) {
       const heavy = i.peek('heavy'); i.take('light'); i.take('heavy');
       const e = g.nearestBroken(this.pos, 3.2);
       if (e && this.grounded) { this.target = e; this.hits.clear(); this.set('riposte'); this.invuln = 1.2; return true; }

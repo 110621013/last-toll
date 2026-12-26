@@ -10,8 +10,10 @@ import { DIFFICULTY, levelCost } from './config';
 import { Audio } from './core/audio';
 import { Input } from './core/input';
 import { angDiff } from './core/math';
-import { backupSave, loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
+import { FPS, backupSave, loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
 import { RUNES, WEAPONS, WEAPON_IDS, toggleRune, upgradeSave, type RuneId, type WeaponId } from './weapons';
+import { FPS_BIND, Fps } from './fps/fps';
+import { GUN_IDS } from './fps/guns';
 import { Fx } from './fx';
 import { setPainted } from './signal';
 import { StylePass } from './style';
@@ -31,6 +33,8 @@ export class Game {
   scene = new THREE.Scene(); renderer: THREE.WebGLRenderer; composer!: EffectComposer; private bloom?: UnrealBloomPass; private style!: StylePass;
   input: Input; audio = new Audio(); settings = loadSettings(); save: SaveData = loadSave() ?? newSave();
   world!: World; player: Player; enemies: Enemy[] = []; boss?: Enemy; cam: CameraRig; fx: Fx; hazards: Hazards; ui: UI; touch: Touch;
+  /** 第一人稱射擊模式，網址帶 ?fps 才有 */
+  fps?: Fps;
   lock?: Enemy; flow!: Int16Array;
   mode: Mode = 'title';
   time = 0;
@@ -44,13 +48,14 @@ export class Game {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.input = new Input(canvas); this.cam = new CameraRig(this); this.fx = new Fx(this.scene); this.hazards = new Hazards(this); this.player = new Player(this); this.scene.add(this.player.rig.root); this.ui = new UI(this); this.touch = new Touch(this); this.touch.mount(this.ui.root);
-    this.setupPost(); this.applySettings();
+    this.setupPost(); this.applySettings(); if (FPS) { this.fps = new Fps(this); document.body.classList.add('is-fps'); }
     addEventListener('resize', () => this.resize());
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.mode === 'play' && !this.noLock) this.pause(); });
     canvas.addEventListener('click', () => { if (this.mode === 'play' && !document.pointerLockElement) this.grab(); });
     // 沒有鎖定滑鼠時瀏覽器不會通知，Esc 要自己接
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      const gun = this.fps && this.mode === 'play' ? GUN_IDS[['Digit1', 'Digit2'].indexOf(e.code)] : undefined; if (gun) this.fps!.swap(gun);
       if (e.code === 'Escape' && this.mode === 'play') { if (!document.pointerLockElement) this.pause(); return; }
       const menu = this.input.keys.menu.includes(e.code);
       if (menu && this.mode === 'play') { e.preventDefault(); this.status(); return; }
@@ -70,7 +75,11 @@ export class Game {
     this.style = new StylePass(); this.composer.addPass(this.style);
   }
   private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, (this.settings.quality === 'high' ? 1.5 : 1) + (this.touch.on ? 0.4 : 0)); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
-  applySettings() { writeSettings(this.settings); this.input.bind(this.settings.keys); this.audio.setVolume(this.settings.volume); }
+  saveSettings() { writeSettings(this.settings); }
+  applySettings() {
+    writeSettings(this.settings); this.input.bind(this.settings.keys);
+    if (FPS) { const used = Object.values(FPS_BIND).flat(), k = Object.fromEntries(Object.entries(this.input.keys).map(([a, l]) => [a, l.filter((c) => !used.includes(c))])); this.input.bind({ ...k, ...FPS_BIND }); }
+    this.audio.setVolume(this.settings.volume); }
 
   // ───── 流程 ─────
   start() { this.toTitle(); this.renderer.setAnimationLoop((t) => this.frame(t)); }
@@ -94,7 +103,7 @@ export class Game {
   load(i: number) {
     this.world?.dispose(); this.fx.clear(); this.hazards.clear(); this.stain?.o.removeFromParent(); this.stain = undefined;
     const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high'); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art, d.theme.fade ?? 0); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
-    this.flow = new Int16Array(d.w * d.h);
+    this.fps?.clear(); this.flow = new Int16Array(d.w * d.h);
     for (const g of this.world.gates) if (this.save.opened.includes(g.def.id)) this.world.openGate(g, true);
     for (const [id, o] of this.world.items) if (this.save.taken.includes(id)) o.visible = false;
     this.respawn();
@@ -105,7 +114,7 @@ export class Game {
     this.enemies.forEach((e) => e.dispose()); this.born = []; this.fx.clear(); this.hazards.clear(); this.lock = undefined; this.bossFight = false; this.audio.boss(false);
     this.enemies = b.enemies.map((s) => new Enemy(this, s)); this.boss = undefined;
     if (!dead) { this.boss = new Enemy(this, b.boss); this.enemies.push(this.boss); }
-    this.world.lockArena(false); this.world.fog.visible = !dead; this.world.exit.visible = dead;
+    this.fps?.refill(); this.world.lockArena(false); this.world.fog.visible = !dead; this.world.exit.visible = dead;
     const s = this.spawned++ && this.mode !== 'title' ? { x: b.bonfire.x, z: b.bonfire.z + 1.6 } : b.spawn;
     this.player.spawnAt(s.x, s.z, Math.PI); this.cam.snap(Math.PI); this.flowCell = -1; this.updateFlow();
   }
@@ -125,17 +134,20 @@ export class Game {
     this.save.embers += Math.round(e.def.embers * (1 + this.player.bonus.embers)); this.audio.play('crit', 0.5);
     if (!e.isBoss) return;
     this.save.bosses.push(e.spawn.type); this.bossFight = false; this.audio.boss(false); this.hazards.clear(); this.world.lockArena(false); this.world.fog.visible = false; this.world.exit.visible = true; writeSave(this.save);
-    const won = WEAPON_IDS.find((w) => WEAPONS[w].boss === e.spawn.type); if (won) this.ui.toast(`獲得武器：${WEAPONS[won].name}。在角色頁更換`);
+    const won = !this.fps && WEAPON_IDS.find((w) => WEAPONS[w].boss === e.spawn.type); if (won) this.ui.toast(`獲得武器：${WEAPONS[won].name}。在角色頁更換`);
     this.slow(1.2, 0.25); this.audio.play('bell'); this.ui.showBanner('win', '鐘聲歸位', e.def.boss!.title, 4.5);
     const g = this.gen; setTimeout(() => { if (g === this.gen) this.ui.lines(this.world.def.outro, 4.2); }, 4200);
   }
   onPlayerDeath(at: THREE.Vector3) {
     const lost = this.save.embers, p = at.clone(), g = this.gen; this.save.embers = 0; writeSave(this.save);
-    this.audio.play('death'); this.audio.boss(false); this.ui.showBanner('death', '鐘聲已歇', '', 3.4); this.lock = undefined; this.stain?.o.removeFromParent(); this.stain = undefined;
+    // 同一個頭目累積死三次，而且還沒開招式預警，就在重生後提醒一次
+    const foe = this.bossFight && this.boss?.alive ? this.boss : undefined, n = foe ? ((this.save.deaths ??= {})[foe.spawn.type] = (this.save.deaths[foe.spawn.type] ?? 0) + 1) : 0; if (foe) writeSave(this.save);
+    const remind = n === 3 && !this.settings.tells;
+    this.audio.play('death'); this.audio.boss(false); this.ui.showBanner('death', '菜就多練', '', 3.4); this.lock = undefined; this.stain?.o.removeFromParent(); this.stain = undefined;
     // 死在頭目場裡的話，餘燼留在霧門外，不會拿不回來
     const d = this.world.b.bossDoor; if (this.world.inArena(p.x, p.z) && this.boss?.alive) { p.x = (d.x + d.w / 2) * CELL; p.z = (d.z + d.d + 0.7) * CELL; p.y = this.world.grid.visualAt(p.x, p.z); }
     setTimeout(() => { if (g === this.gen) this.ui.fade(true); }, 3000);
-    setTimeout(() => { if (g !== this.gen) return; this.respawn(); if (lost > 0) { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: (this.world.exit.children[1] as THREE.Sprite).material.map, color: 0xffb030, blending: THREE.AdditiveBlending, depthWrite: false })); o.scale.setScalar(1.6); o.position.set(p.x, p.y + 0.6, p.z); this.scene.add(o); this.stain = { x: p.x, y: p.y, z: p.z, n: lost, o }; } this.ui.fade(false); }, 3900);
+    setTimeout(() => { if (g !== this.gen) return; this.respawn(); if (lost > 0) { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: (this.world.exit.children[1] as THREE.Sprite).material.map, color: 0xffb030, blending: THREE.AdditiveBlending, depthWrite: false })); o.scale.setScalar(1.6); o.position.set(p.x, p.y + 0.6, p.z); this.scene.add(o); this.stain = { x: p.x, y: p.y, z: p.z, n: lost, o }; } this.ui.fade(false); if (remind && this.mode === 'play') this.panel(() => this.ui.tellsTip(foe!.def.name, () => this.resume())); }, 3900);
   }
   /** 歇息：補滿狀態，代價是小怪全部重生 */
   restAtBonfire() {
@@ -183,6 +195,7 @@ export class Game {
   }
 
   private updateLock() {
+    if (this.fps) { this.lock = undefined; this.input.wheel = 0; return; }
     const p = this.player.pos, L = this.lock;
     const cand = () => this.enemies.filter((e) => e.alive && e.state !== 'dormant' && !(e.hidden && !e.isBoss) && e.pos.distanceTo(p) < 19 && Math.abs(e.pos.y - p.y) < 7 && this.world.grid.sight(p.x, p.y + 1.6, p.z, e.pos.x, e.pos.y + 1.4, e.pos.z)).map((e) => ({ e, a: angDiff(this.cam.yaw, Math.atan2(e.pos.x - p.x, e.pos.z - p.z)), d: e.pos.distanceTo(p) }));
     const pick = (max: number) => cand().filter((c) => Math.abs(c.a) < max).sort((a, b) => a.d + Math.abs(a.a) * 6 - b.d - Math.abs(b.a) * 6)[0]?.e;
@@ -197,8 +210,8 @@ export class Game {
   private updateFlow() { const p = this.player.pos, c = this.world.grid.idx(Math.floor(p.x / CELL), Math.floor(p.z / CELL)); if (c !== this.flowCell && this.player.grounded) { this.flowCell = c; this.world.grid.flow(p.x, p.z, 'enemy', this.flow); } }
   private checkBoss() {
     const b = this.boss; if (!b?.alive || this.bossFight || this.player.dead) return;
-    if (this.world.inArena(this.player.pos.x, this.player.pos.z, 0.6)) { this.bossFight = true; this.world.lockArena(true); b.wake(); this.audio.boss(true); this.audio.play('roar'); this.ui.subtitle(b.def.boss!.line, 4); this.lock = b;
-      if (!this.save.level) { this.ui.toast('金光：可以格擋'); this.ui.toast('藍光：跳起來'); this.ui.toast('紅光：擋不住，翻滾避開'); } }
+    if (this.world.inArena(this.player.pos.x, this.player.pos.z, 0.6)) { this.bossFight = true; this.world.lockArena(true); b.wake(); this.audio.boss(true); this.audio.play('roar'); this.ui.subtitle(b.def.boss!.line, 4); if (!this.fps) this.lock = b;
+      if (!this.save.level) { this.ui.toast(this.fps ? '金光：翻滾或走開' : '金光：可以格擋'); this.ui.toast('藍光：跳起來'); this.ui.toast('紅光：擋不住，翻滾避開'); } }
   }
 
   // ───── 每幀 ─────
@@ -214,12 +227,13 @@ export class Game {
       this.audio.update(real, this.boss?.phase ?? 1);
     } else if (this.mode === 'title') { const b = this.world.b; this.cam.yaw = Math.PI + Math.sin(this.time * 0.06) * 0.35; this.cam.pitch = 0.05; this.cam.update(real); this.player.rig.root.position.set(b.spawn.x, this.player.pos.y, b.spawn.z); this.player.rig.root.rotation.y = Math.PI; this.player.rig.pose({}, real, 6); this.fx.update(real); }
     else { this.player.rig.pose(this.player.state === 'rest' ? { hips: [0, 0, 0], y: -0.45, thR: [-0.2, 0, 0], knR: [2, 0, 0], thL: [-1.5, 0, 0], knL: [1.5, 0, 0], spine: [0.35, 0, 0] } : {}, real, 6); }
+    if (this.fps) { this.player.rig.root.visible = this.mode === 'title'; this.fps.frame(real); }
     this.world.update(real, this.time, this.player.pos, this.cam.cam.position); this.ui.update(real); this.touch.update();
   }
   private step(dt: number) {
     // 大 dt 拆小步，低幀率時判定仍然準確
     const n = Math.ceil(dt / 0.02), h = dt / n;
-    for (let i = 0; i < n; i++) { this.player.update(h); for (const e of this.enemies) e.warded = false; for (const e of this.enemies) if (e.def.special === 'ward') e.update(h); for (const e of this.enemies) if (e.def.special !== 'ward') e.update(h);
+    for (let i = 0; i < n; i++) { this.player.update(h); this.fps?.step(h); for (const e of this.enemies) e.warded = false; for (const e of this.enemies) if (e.def.special === 'ward') e.update(h); for (const e of this.enemies) if (e.def.special !== 'ward') e.update(h);
       if (this.born.length) { this.enemies.push(...this.born); this.born = []; } this.hazards.update(h); this.input.tick(h); }
     this.updateFlow(); this.updateLock(); this.checkBoss(); this.scan();
   }

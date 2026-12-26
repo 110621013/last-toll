@@ -148,7 +148,7 @@ export class Hazards {
       const u = Math.max(0, Math.min(1, go / 0.22)), d = u * 8;
       q.rig.root.position.set(q.x + Math.sin(q.yaw) * d, q.y, q.z + Math.cos(q.yaw) * d); q.rig.root.rotation.y = q.yaw;
       q.rig.tellColor.set(0xffc860); q.rig.tell = lock ? 1.5 : 0.5; q.rig.swing('thrust', q.t, q.delay, 0.22, 0.4, dt);
-      q.tell.set(q.x, q.y, q.z, q.yaw, Math.min(1, q.t / q.delay), lock ? 1 : 0); q.tell.m.visible = go < 0.1 && g.settings.hints;
+      q.tell.set(q.x, q.y, q.z, q.yaw, Math.min(1, q.t / q.delay), lock ? 1 : 0); q.tell.m.visible = go < 0.1 && g.settings.tells;
       if (go > 0 && u < 1 && !q.hit && Math.hypot(p.pos.x - q.rig.root.position.x, p.pos.z - q.rig.root.position.z) < 1.25) { q.hit = p.receive({ dmg: q.dmg, posture: q.post, stamina: q.stam, x: q.x, z: q.z, knock: 4 }) !== 'miss'; if (q.hit) { this.endGhost(q); return false; } }
       if (go < 0.45) return true; this.endGhost(q); return false;
     });

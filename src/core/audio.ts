@@ -1,6 +1,6 @@
 import { rand } from './math';
 
-export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge' | 'tellWait';
+export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge' | 'tellWait' | 'ak' | 'm4' | 'magOut' | 'magIn' | 'bolt' | 'tick' | 'head' | 'ding' | 'case';
 
 /** 全部音效都用 WebAudio 即時合成，沒有音檔 */
 export class Audio {
@@ -40,6 +40,14 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(g); this.send(g, wet); s.start(t); s.stop(t + dur + 0.02);
   }
+  /** 槍聲用：沒有起音時間的爆裂聲，加一點失真 */
+  private bang(dur: number, f0: number, f1: number, vol: number, wet: number, type: BiquadFilterType = 'lowpass') {
+    const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), w = c.createWaveShaper();
+    if (!this.curve) { this.curve = new Float32Array(new ArrayBuffer(1024)); for (let i = 0; i < 256; i++) this.curve[i] = Math.tanh((i / 128 - 1) * 2.6); }
+    s.buffer = this.noise; s.loop = true; f.type = type; f.Q.value = 0.6; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); w.curve = this.curve;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(w).connect(g); this.send(g, wet); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+  }
+  private curve?: Float32Array<ArrayBuffer>;
   private send(g: GainNode, wet: number) { g.connect(this.out); if (wet) { const w = this.ctx!.createGain(); w.gain.value = wet; g.connect(w).connect(this.verb); } }
   private toll(f: number, vol: number, dur = 5) { [[0.5, 0.5], [1, 1], [1.19, 0.6], [1.5, 0.35], [2, 0.5], [2.74, 0.25], [3.76, 0.15]].forEach(([m, v]) => this.o(dur / (0.6 + m * 0.5), f * m, f * m * 0.998, vol * v * 0.3, 'sine', 0.9)); }
 
@@ -72,6 +80,15 @@ export class Audio {
       case 'tellJump': this.o(0.26, 520, 1250, 0.24 * vol, 'sine', 0.5); this.o(0.26, 780, 1875, 0.1 * vol, 'sine', 0.5); break;
       case 'tellDodge': this.o(0.13, 210, 190, 0.3 * vol, 'sawtooth', 0.3); this.o(0.18, 160, 140, 0.34 * vol, 'sawtooth', 0.3, 0.13); break;
       case 'tellWait': this.o(0.5, 990, 980, 0.12 * vol, 'sine', 0.9); this.o(0.5, 1480, 1475, 0.08 * vol, 'sine', 0.9, 0.08); break;
+      case 'ak': this.bang(0.2, 5200 * r, 260, 0.75, 0.32); this.bang(0.035, 7000, 3000, 0.5, 0.1, 'highpass'); this.o(0.17, 165 * r, 40, 0.95, 'triangle', 0.25); this.n(0.05, 1900 * r, 1200, 3, 0.16, 'bandpass', 0.1, 0.035); break;
+      case 'm4': this.bang(0.14, 7600 * r, 480, 0.6, 0.28); this.bang(0.03, 9000, 4500, 0.42, 0.1, 'highpass'); this.o(0.12, 210 * r, 58, 0.65, 'triangle', 0.2); this.n(0.04, 2700 * r, 1800, 4, 0.13, 'bandpass', 0.1, 0.03); break;
+      case 'magOut': this.n(0.05, 2400, 1300, 3, 0.4, 'bandpass', 0.1); this.n(0.12, 700, 1500, 2, 0.2, 'bandpass', 0.1, 0.05); break;
+      case 'magIn': this.n(0.06, 900, 500, 2, 0.6, 'bandpass', 0.15); this.o(0.07, 190, 110, 0.4, 'triangle', 0.1); this.n(0.03, 3200, 2400, 4, 0.42, 'bandpass', 0.1, 0.06); break;
+      case 'bolt': this.n(0.07, 1700, 2600, 3, 0.42 * vol, 'bandpass', 0.15); this.n(0.05, 2900, 1500, 3, 0.55 * vol, 'bandpass', 0.15, 0.13); this.o(0.06, 260, 160, 0.26 * vol, 'square', 0.1, 0.13); break;
+      case 'tick': this.n(0.045, 1300 * r, 600, 1.4, 0.38); this.o(0.05, 240, 120, 0.2, 'triangle', 0); break;
+      case 'head': this.n(0.05, 4200, 2600, 3, 0.42); this.o(0.22, 2100 * r, 2050, 0.2, 'triangle', 0.35); break;
+      case 'ding': this.n(0.06, 1500, 500, 1, 0.5); this.o(0.32, 1568, 1560, 0.18, 'sine', 0.5); this.o(0.36, 2349, 2340, 0.13, 'sine', 0.5, 0.05); break;
+      case 'case': this.o(0.07, 4300 * r, 4100, 0.035 * vol, 'sine', 0.2); break;
       case 'ui': this.o(0.09, 660, 620, 0.08, 'sine', 0.3); break;
       case 'rest': this.toll(293, 0.5, 4); this.n(1.2, 500, 1400, 0.6, 0.14, 'bandpass', 0.7); break;
     }

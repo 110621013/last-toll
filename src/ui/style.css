@@ -126,3 +126,19 @@ body[data-art=sketch] .embers { background: rgba(10,10,14,.55); padding-right: 1
 @media (max-width: 700px) { .runes { grid-template-columns: 1fr; } }
 
 .cheat { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; font-size: 15px; margin-bottom: 10px; } .cheat button { padding: 3px 8px; margin-left: 4px; font-size: 13px; }
+
+/* ── 射擊模式 ── */
+.cross, .hitm { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.cross i { position: absolute; background: #6dff7a; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
+.cross i:nth-child(1), .cross i:nth-child(2) { width: 9px; height: 2px; top: -1px; } .cross i:nth-child(3), .cross i:nth-child(4) { width: 2px; height: 9px; left: -1px; }
+.cross i:nth-child(1) { right: var(--gap); } .cross i:nth-child(2) { left: var(--gap); } .cross i:nth-child(3) { bottom: var(--gap); } .cross i:nth-child(4) { top: var(--gap); }
+.hitm { color: #fff; opacity: 0; } .hitm.head { color: #ffd070; } .hitm.kill { color: #ff4a36; }
+.hitm i { position: absolute; width: 10px; height: 2px; margin: -1px -5px; background: currentColor; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+.hitm i:nth-child(1) { transform: rotate(45deg) translateX(13px); } .hitm i:nth-child(2) { transform: rotate(135deg) translateX(13px); } .hitm i:nth-child(3) { transform: rotate(225deg) translateX(13px); } .hitm i:nth-child(4) { transform: rotate(315deg) translateX(13px); }
+.ammo { position: absolute; right: 36px; bottom: 82px; text-align: right; font-size: 20px; color: var(--dim); text-shadow: 0 1px 4px #000; font-variant-numeric: tabular-nums; } .ammo b { font-size: 42px; font-weight: 500; color: var(--ink); line-height: 1; } .ammo b.low { color: #ff6a4a; } .ammo small { display: block; font-size: 15px; }
+.feed { position: absolute; right: 36px; top: 92px; display: grid; gap: 5px; justify-items: end; font-size: 14px; } .feed div { padding: 4px 11px; background: rgba(8,8,10,.7); border: 1px solid rgba(178,58,46,.75); } .feed em { font-style: normal; color: var(--gold); margin: 0 5px; }
+.is-touch .ammo { right: auto; left: calc(16px + env(safe-area-inset-left)); bottom: 16px; text-align: left; } .is-touch .ammo b { font-size: 28px; } .is-touch .feed { right: 20px; top: 56px; font-size: 12px; }
+body[data-art=sketch] .ammo { background: rgba(10,10,14,.55); padding: 6px 12px; margin: 0 -12px 0 0; }
+/* 死亡：直接彈出來 */
+.banner.death.on { transition: opacity .06s; } .banner.death h2 { font-size: clamp(56px, 11vw, 132px); font-weight: 700; color: #d8402e; } .banner.death.on h2 { animation: pop .28s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes pop { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }

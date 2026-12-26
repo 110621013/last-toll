@@ -17,7 +17,7 @@ export interface Cell {
   mat: string;
   rough: number;
 }
-export interface Solid { x: number; z: number; r: number }
+export interface Solid { x: number; z: number; r: number; /** 能擋子彈的高度 */ h?: number }
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
