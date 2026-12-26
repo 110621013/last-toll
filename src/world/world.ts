@@ -210,7 +210,7 @@ export class World {
   }
 
   private gems: THREE.Mesh[] = [];
-  /** 射擊模式的道具：不透明的實體水晶。第一人稱走近時光點會掉到畫面下緣，而且只靠加色光在亮地板或部分手機上看不清楚 */
+  /** 道具：不透明的實體水晶。只靠加色光點，走近時會掉到畫面下緣，在亮地板或部分手機上也看不清楚 */
   gem(at: THREE.Vector3, c: number) {
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.17).scale(1, 1.6, 1), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.35, flatShading: true, fog: false }));
     m.position.copy(at); m.userData.y = at.y; this.gems.push(m); return m;
@@ -326,7 +326,7 @@ export class World {
     for (const n of b.notes) { add([paint(new THREE.BoxGeometry(0.5, 0.75, 0.16), 0x777260, 0, 0.36, 0, -0.18), paint(new THREE.BoxGeometry(0.7, 0.12, 0.4), 0x5c5848, 0, 0.05, 0)], n.x, n.z); this.flame(n.x, y(n.x, n.z) + 0.5, n.z, 0.6, 0x86b8ff); }
     for (const i of b.items) {
       const f = this.flame(i.x, y(i.x, i.z) + 0.5, i.z, 0.95, i.kind === 'embers' ? 0xffd890 : i.kind === 'shard' ? 0xffc040 : i.kind === 'rune' ? 0x7fe8d0 : 0xd8c0ff); this.items.set(i.id, f);
-      if (this.guns) { f.position.y += 0.35; const o = new THREE.Group(); o.add(f, this.gem(f.position, { embers: 0xff9a10, shard: 0xffd020, rune: 0x10d8a8, stone: 0xa050ff }[i.kind])); this.group.add(o); this.items.set(i.id, o); }
+      f.position.y += 0.35; const o = new THREE.Group(); o.add(f, this.gem(f.position, { embers: 0xff9a10, shard: 0xffd020, rune: 0x10d8a8, stone: 0xa050ff }[i.kind])); this.group.add(o); this.items.set(i.id, o);
     }
     if (this.guns) for (const c of b.chests) {
       const wd = 0x5a3e26, wd2 = 0x4a321e, ir = 0x6e6a62, gold = 0xc89c50, box = (w: number, h: number, d: number, col: number, x = 0, yy = 0, zz = 0) => paint(new THREE.BoxGeometry(w, h, d), col, x, yy, zz);

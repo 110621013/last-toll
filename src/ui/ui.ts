@@ -88,7 +88,7 @@ export class UI {
   private hintAt: Record<string, number> = {};
   /** 機制提示，同一句 12 秒內只出現一次 */
   hint(t: string) { const n = performance.now(); if (n - (this.hintAt[t] ?? -1e9) < 12000) return; this.hintAt[t] = n; this.toast(t); }
-  toast(t: string) { const e = el('', t); this.toasts.append(e); setTimeout(() => e.remove(), 4000); }
+  toast(t: string) { const e = el('', t); this.toasts.append(e); while (this.g.touch.on && this.toasts.children.length > 2) this.toasts.firstElementChild!.remove(); setTimeout(() => e.remove(), 4000); }
   showBanner(kind: string, h: string, p: string, sec: number) { this.banner.className = `banner ${kind} on`; this.banner.innerHTML = `<h2>${h}</h2><p>${p}</p>`; setTimeout(() => this.banner.classList.remove('on'), sec * 1000); }
   fade(on: boolean) { this.fadeEl.classList.toggle('on', on); }
 

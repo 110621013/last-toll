@@ -161,3 +161,4 @@ body[data-art=sketch] .ammo { background: rgba(10,10,14,.55); padding: 6px 12px;
 .is-touch .sub, .is-touch .boss:not(.hide) ~ .sub { width: 36vw; }
 .is-touch .toast { top: 10px; right: auto; left: 50%; translate: -50% 0; width: max-content; max-width: 36vw; justify-items: center; font-size: 13px; } .is-touch .toast div { padding: 6px 12px; }
 .is-touch .feed { right: auto; left: calc(16px + env(safe-area-inset-left)); top: 66px; justify-items: start; }
+.is-touch .boss { top: 8px; width: min(46vw, calc(100vw - 424px - env(safe-area-inset-left) - env(safe-area-inset-right))); } .is-touch .boss:not(.hide) ~ .toast { top: 70px; }
