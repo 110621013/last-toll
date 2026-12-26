@@ -1,6 +1,6 @@
 import { rand } from './math';
 
-export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge' | 'tellWait' | 'ak' | 'm4' | 'magOut' | 'magIn' | 'bolt' | 'tick' | 'head' | 'ding' | 'case';
+export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge' | 'tellWait' | 'ak' | 'm4' | 'hush' | 'magOut' | 'magIn' | 'bolt' | 'tick' | 'head' | 'ding' | 'case';
 
 /** 全部音效都用 WebAudio 即時合成，沒有音檔 */
 export class Audio {
@@ -94,6 +94,7 @@ export class Audio {
       case 'tellWait': this.o(0.5, 990, 980, 0.12 * vol, 'sine', 0.9); this.o(0.5, 1480, 1475, 0.08 * vol, 'sine', 0.9, 0.08); break;
       case 'ak': this.bang(0.2, 5200 * r, 260, 0.75, 0.32); this.bang(0.035, 7000, 3000, 0.5, 0.1, 'highpass'); this.o(0.17, 165 * r, 40, 0.95, 'triangle', 0.25); this.n(0.05, 1900 * r, 1200, 3, 0.16, 'bandpass', 0.1, 0.035); break;
       case 'm4': this.bang(0.14, 7600 * r, 480, 0.6, 0.28); this.bang(0.03, 9000, 4500, 0.42, 0.1, 'highpass'); this.o(0.12, 210 * r, 58, 0.65, 'triangle', 0.2); this.n(0.04, 2700 * r, 1800, 4, 0.13, 'bandpass', 0.1, 0.03); break;
+      case 'hush': this.bang(0.09, 2600 * r, 420, 0.26, 0.06); this.o(0.07, 170 * r, 70, 0.3, 'triangle', 0.04); this.n(0.05, 2500 * r, 1600, 4, 0.24, 'bandpass', 0.05, 0.025); break;
       case 'magOut': this.n(0.05, 2400, 1300, 3, 0.4, 'bandpass', 0.1); this.n(0.12, 700, 1500, 2, 0.2, 'bandpass', 0.1, 0.05); break;
       case 'magIn': this.n(0.06, 900, 500, 2, 0.6, 'bandpass', 0.15); this.o(0.07, 190, 110, 0.4, 'triangle', 0.1); this.n(0.03, 3200, 2400, 4, 0.42, 'bandpass', 0.1, 0.06); break;
       case 'bolt': this.n(0.07, 1700, 2600, 3, 0.42 * vol, 'bandpass', 0.15); this.n(0.05, 2900, 1500, 3, 0.55 * vol, 'bandpass', 0.15, 0.13); this.o(0.06, 260, 160, 0.26 * vol, 'square', 0.1, 0.13); break;

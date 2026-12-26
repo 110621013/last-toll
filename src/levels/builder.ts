@@ -36,6 +36,12 @@ export interface LevelDef {
   build(b: LevelBuilder): void;
 }
 
+/** 符文與餘燼在同一關內互換位置。用的都是原本就驗證過走得到的點，瓶子碎片和磨刃石不動 */
+export function shuffleItems(items: Item[], seed: number) {
+  let a = seed >>> 0; const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const l = items.filter((i) => i.kind === 'rune' || i.kind === 'embers'), at = l.map(({ x, z }) => ({ x, z })); for (let i = at.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [at[i], at[j]] = [at[j], at[i]]; } l.forEach((i, k) => Object.assign(i, at[k]));
+}
+
 /** 用「格」當座標蓋關卡（1 格 = 2 公尺，北方為 -z）。改關卡只要改 levels/ 裡的資料。 */
 export class LevelBuilder {
   grid: Grid;

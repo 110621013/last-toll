@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PLAYER as P, type PlayerAttack, type PlayerAttackName } from '../config';
 import { SPECIAL, WEAPONS, bonus, equipped, type WeaponDef, type WeaponId } from '../weapons';
 import { angDiff, clamp, damp, turn } from '../core/math';
+import { FPS } from '../core/save';
 import type { Game } from '../game';
 import { PIT_Y } from '../world/grid';
 import { BASE, GUARD, GUARD2, HOLD2, HOLD_SHIELD, POSES } from './poses';
@@ -51,7 +52,7 @@ export class Player {
     this.applyStats();
   }
   applyStats() {
-    const s = this.g.save, b = this.bonus = bonus(s);
+    const s = this.g.save, b = this.bonus = bonus(FPS ? { ...s, runes: {} } : s);
     this.maxHp = P.hp + s.vig * 14 + b.hp; this.maxStamina = P.stamina + s.end * 8 + b.stamina;
     this.atkMul = (1 + s.str * 0.08 + s.stones * 0.15) * (1 + b.atk); this.maxFlasks = P.flasks + s.shards;
     this.hp = Math.min(this.hp, this.maxHp); this.stamina = Math.min(this.stamina, this.maxStamina);

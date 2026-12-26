@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadSettings } from '../src/core/save';
+import { loadSettings, newSave } from '../src/core/save';
 import { ENEMIES } from '../src/actors/defs';
 import { Input } from '../src/core/input';
 import { FPS_MOVES } from '../src/fps/bosses';
 import { GUNS } from '../src/fps/guns';
+import { PARTS, PART_IDS, SLOT_IDS, autoFit, fit, loadout, mods, partOf, variedDrops } from '../src/fps/parts';
+import { RUNES, RUNE_IDS, rollDrops } from '../src/weapons';
 import type { EnemyType } from '../src/levels/builder';
 
 it('每把槍的後座循環點在清單內，前段一定往上', () => {
@@ -41,4 +43,25 @@ it('滑鼠假訊號會被濾掉，真的快速甩動不會', () => {
   const i = Object.assign(Object.create(Input.prototype), { mx: 0, my: 0, quiet: 0, pace: 0, odd: false }) as Input;
   for (const x of [6, 8, 7, 620, 8, 6]) i.move(x, 0); expect(i.mx).toBe(35);
   i.mx = 0; for (const x of [10, 60, 140, 190, 210, 160]) i.move(x, 0); expect(i.mx).toBeGreaterThanOrEqual(630);
+});
+describe('槍械配件', () => {
+  it('十二種配件一對一對應地圖上的符文，每個槽至少兩種', () => {
+    expect(PART_IDS.map((p) => PARTS[p].rune).sort()).toEqual([...RUNE_IDS].sort()); for (const k of SLOT_IDS) expect(PART_IDS.filter((p) => PARTS[p].slot === k).length).toBeGreaterThanOrEqual(2);
+  });
+  it('沒撿到不能裝，撿到時空槽自動裝上、不蓋掉原本的', () => {
+    const s = newSave(); fit(s, 'ak', 'sight', 'reddot'); expect(loadout(s, 'ak')).toEqual({});
+    s.taken.push(PARTS.holo.rune); autoFit(s, 'holo'); s.taken.push(PARTS.reddot.rune); autoFit(s, 'reddot'); expect(loadout(s, 'ak').sight).toBe('holo'); expect(loadout(s, 'm4').sight).toBe('holo');
+    fit(s, 'ak', 'sight', 'reddot'); expect(loadout(s, 'ak').sight).toBe('reddot'); expect(loadout(s, 'm4').sight).toBe('holo'); fit(s, 'ak', 'sight'); expect(loadout(s, 'ak')).toEqual({});
+  });
+  it('效果照說明走，可以疊加', () => {
+    const s = { ...newSave(), cheat: true }, one = (p: keyof typeof PARTS) => { s.parts = {}; fit(s, 'ak', PARTS[p].slot, p); return mods(s, 'ak'); }, bare = mods({ ...s, parts: {} }, 'ak');
+    expect(one('reddot').ads).toBeGreaterThan(one('holo').ads); expect(one('holo').ads).toBeGreaterThan(1.2); expect(one('scope').zoom).toBe(4);
+    expect(one('vertical').up).toBeLessThan(0.8); expect(one('vertical').side).toBe(1); expect(one('triangle').side).toBeLessThan(0.8); expect(one('triangle').up).toBe(1);
+    expect(one('silencer').noise).toBeLessThan(bare.noise / 3); expect(one('hider').flash).toBeLessThan(0.2); expect(one('comp').up).toBeLessThan(1);
+    expect([bare.mag, one('mag45').mag, one('mag60').mag]).toEqual([30, 45, 60]); expect(one('mag60').ads).toBeLessThan(one('mag45').ads); expect(one('red').hip).toBeLessThan(one('blue').hip); expect(one('blue').move).toBeLessThan(1);
+    s.parts = {}; fit(s, 'ak', 'grip', 'vertical'); fit(s, 'ak', 'muzzle', 'comp'); expect(mods(s, 'ak').up).toBeCloseTo(0.576);
+  });
+});
+it('配件隨機分配時，同一關不會拿到同一種槽', () => {
+  for (let k = 0; k < 50; k++) { const s = newSave(); rollDrops(s, Math.random, variedDrops); for (let l = 0; l < 6; l++) expect(new Set(RUNE_IDS.filter((r) => RUNES[r].level === l).map((r) => PARTS[partOf(s.drops![r]!)!].slot)).size).toBe(2); }
 });

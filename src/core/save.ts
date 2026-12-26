@@ -1,5 +1,6 @@
 import type { Bindings, Difficulty } from '../config';
 import type { GunId } from '../fps/guns';
+import type { PartId, Slot } from '../fps/parts';
 import type { RuneId, WeaponId } from '../weapons';
 
 export interface SaveData {
@@ -7,6 +8,10 @@ export interface SaveData {
   shards: number; stones: number; opened: string[]; taken: string[]; bosses: string[];
   /** 裝備中的武器與各武器的銘刻。舊存檔沒有這兩欄，見 weapons.ts 的 upgradeSave */
   weapon?: WeaponId; runes?: Partial<Record<WeaponId, RuneId[]>>;
+  /** 射擊模式：每把槍裝的配件 */
+  parts?: Partial<Record<GunId, Partial<Record<Slot, PartId>>>>;
+  /** 這趟旅程的隨機分配：地圖上的符文點 → 實際撿到哪一枚；seed 決定道具在關內的位置。沒有就是照預設 */
+  drops?: Partial<Record<RuneId, RuneId>>; seed?: number;
   /** 各頭目累積打死玩家幾次 */
   deaths?: Record<string, number>;
   /** 作弊存檔：能力值任意調，武器與符文全開 */

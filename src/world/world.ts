@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint } from '../actors/rig';
 import { hash, lerp, rand, vnoise } from '../core/math';
-import { LevelBuilder, type Gate, type LevelDef, type PropType } from '../levels/builder';
+import { LevelBuilder, shuffleItems, type Gate, type LevelDef, type PropType } from '../levels/builder';
 import { CELL, Grid, PIT_Y, type Cell } from './grid';
 import { signal } from '../signal';
 import { glowTex, surface, texScale } from './textures';
@@ -27,8 +27,8 @@ export class World {
   sun: THREE.DirectionalLight;
   private sky!: THREE.Mesh;
 
-  constructor(readonly def: LevelDef, scene: THREE.Scene, private high: boolean) {
-    this.b = new LevelBuilder(def); this.grid = this.b.grid; scene.add(this.group);
+  constructor(readonly def: LevelDef, scene: THREE.Scene, private high: boolean, seed = 0) {
+    this.b = new LevelBuilder(def); if (seed) shuffleItems(this.b.items, seed); this.grid = this.b.grid; scene.add(this.group);
     const T = def.theme;
     scene.fog = new THREE.FogExp2(T.fog, T.fogDensity); scene.background = new THREE.Color(T.fog);
     this.group.add(new THREE.HemisphereLight(T.hemiSky, T.hemiGround, T.hemiPower));

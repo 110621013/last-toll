@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newSave, type SaveData } from '../src/core/save';
 import { LEVELS } from '../src/levels';
-import { LevelBuilder } from '../src/levels/builder';
-import { RUNES, RUNE_IDS, WEAPONS, WEAPON_IDS, bonus, equipped, inscribed, ownsRune, ownsWeapon, toggleRune, upgradeSave } from '../src/weapons';
+import { LevelBuilder, shuffleItems } from '../src/levels/builder';
+import { RUNES, RUNE_IDS, WEAPONS, WEAPON_IDS, bonus, equipped, inscribed, ownsRune, ownsWeapon, picked, rollDrops, toggleRune, upgradeSave } from '../src/weapons';
 
 /** 加入武器之前的存檔長這樣 */
 const old = { level: 3, embers: 812, lv: 14, vig: 5, end: 4, str: 4, shards: 2, stones: 2, opened: ['g1', 'b1', 'c1'], taken: ['g-shard', 'b-stone', 'c-stone', 'c-shard'], bosses: ['gravedigger', 'severin', 'elaine'] } as SaveData;
@@ -34,3 +34,16 @@ describe('銘刻', () => {
   });
 });
 it('每把頭目武器都對得到關卡順序', () => { WEAPON_IDS.forEach((w, i) => { if (i) expect(new LevelBuilder(LEVELS[i - 1]).boss.type).toBe(WEAPONS[w].boss); }); });
+describe('隨機分配', () => {
+  const rng = (n: number) => () => ((n = (n * 16807) % 2147483647) - 1) / 2147483646;
+  it('每趟不同，十二枚都拿得到、不重複，只擲一次', () => {
+    const a = newSave(), b = newSave(); rollDrops(a, rng(5)); rollDrops(b, rng(99)); expect(a.drops).not.toEqual(b.drops); expect(Object.values(a.drops!).sort()).toEqual([...RUNE_IDS].sort());
+    const d = structuredClone(a.drops); expect(rollDrops(a, rng(7))).toBe(false); expect(a.drops).toEqual(d); a.taken = [...RUNE_IDS]; expect(RUNE_IDS.every((r) => ownsRune(a, r))).toBe(true);
+  });
+  it('舊存檔撿過的符文和銘刻不變，只打散還沒撿的', () => {
+    for (let k = 1; k < 40; k++) { const s: SaveData = { ...newSave(), taken: ['g-shard', 'r-keen', 'r-wall', 'r-flow'], runes: { sword: ['r-keen', 'r-wall'] } }; rollDrops(s, rng(k * 31)); expect(RUNE_IDS.filter((r) => picked(s, r))).toEqual(['r-keen', 'r-wall', 'r-flow']); expect(inscribed(s, 'sword')).toEqual(['r-keen', 'r-wall']); }
+  });
+  it('關內換位只用原本的點，碎片和磨刃石不動', () => {
+    for (const d of LEVELS) { const o = new LevelBuilder(d).items, key = (l: typeof o) => l.map((i) => `${i.x},${i.z}`).sort(); let moved = 0; for (let k = 1; k < 20; k++) { const n = new LevelBuilder(d).items; shuffleItems(n, k * 7919); expect(key(n)).toEqual(key(o)); n.forEach((i, j) => { if (i.x !== o[j].x || i.z !== o[j].z) { moved++; expect(['rune', 'embers']).toContain(i.kind); } }); } expect(moved).toBeGreaterThan(10); }
+  });
+});

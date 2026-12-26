@@ -2,7 +2,7 @@ from h import *
 JS=r'''async()=>{
 const out=[];const ok=(n,c,x='')=>out.push((c?'PASS ':'FAIL ')+n+' '+x);
 const g=game,I=g.input,P=g.player;
-const lv=(i)=>{g.save.level=i;g.save.bosses=[];g.save.opened=[];g.save.taken=[];g.save.embers=0;g.begin(false);g.world.b.enemies.length=g.world.b.enemies.length;adv(1.2)};
+const lv=(i)=>{g.save.level=i;g.save.bosses=[];g.save.opened=[];g.save.taken=[];g.save.embers=0;g.save.drops=Object.fromEntries(['x'].map(k=>[k,k]));g.save.seed=0;g.begin(false);g.world.b.enemies.length=g.world.b.enemies.length;adv(1.2)};
 const E=()=>g.boss.constructor;
 const arena=(type,d=2)=>{lv(1);g.enemies.forEach(e=>e.dispose());g.enemies=[];g.boss=undefined;P.spawnAt(52,80,Math.PI);const e=new (EC)(g,{type,x:52,z:80-d,yaw:0});g.enemies=[e];adv(1.1);P.hp=P.maxHp;return e};
 lv(1);window.EC=g.boss.constructor;
@@ -33,8 +33,8 @@ const walk=(tx,tz,max=150)=>{ // 玩家流程用物理移動
  const G=g.world.grid,C=2;let t=0;const D=[[1,0],[-1,0],[0,1],[0,-1]];
  // 反向找路：正向 flow 後回溯
  const path=()=>{const f=G.flow(P.pos.x,P.pos.z,'player');let c=[Math.floor(tx/C),Math.floor(tz/C)],r=[c];if(f[G.idx(...c)]<0)return null;while(f[G.idx(...c)]>0){const v=f[G.idx(...c)];let nx=null;for(const[dx,dz]of D){const q=[c[0]+dx,c[1]+dz];if(!G.cell(...q))continue;if(f[G.idx(...q)]===v-1){const a=G.heightAt((q[0]+.5-dx*.49)*C,(q[1]+.5-dz*.49)*C),b=G.heightAt((c[0]+.5+dx*.49)*C,(c[1]+.5+dz*.49)*C);if(b-a<=1.1){nx=q;break}}}if(!nx)return null;c=nx;r.unshift(c)}return r};
- const r=path();if(!r)return 'nopath';let k=1,stuck=0,lp=P.pos.clone();
- while(k<=r.length&&t<max){const q=k<r.length?[(r[k][0]+.5)*C,(r[k][1]+.5)*C]:[tx,tz];const dx=q[0]-P.pos.x,dz=q[1]-P.pos.z,d=Math.hypot(dx,dz);if(d<.7){k++;continue}g.cam.yaw=Math.atan2(dx,dz);I.sim('forward',true);if(G.heightAt(P.pos.x+dx/d*.9,P.pos.z+dz/d*.9)>P.pos.y+.45&&P.grounded&&G.heightAt(P.pos.x+dx/d*.9,P.pos.z+dz/d*.9)<900)I.sim('jump');P.hp=P.maxHp;g.tick(1/60);t+=1/60;if(P.dead)return 'dead@'+r[k];if(P.pos.distanceTo(lp)<.01){if(++stuck>25){I.sim('jump');P.pos.x+=(Math.random()-.5)*.5;P.pos.z+=(Math.random()-.5)*.5}if(stuck>200)return 'stuck@'+(P.pos.x/2).toFixed(1)+','+(P.pos.z/2).toFixed(1)}else stuck=0;lp.copy(P.pos)}
+ const r=path();if(!r)return 'nopath';let k=1,stuck=0,lp=P.pos.clone(),pk=0,tk=0;
+ while(k<=r.length&&t<max){const q=k<r.length?[(r[k][0]+.5)*C,(r[k][1]+.5)*C]:[tx,tz];const dx=q[0]-P.pos.x,dz=q[1]-P.pos.z,d=Math.hypot(dx,dz);if(d<.7){k++;continue}if(k!==pk){pk=k;tk=0}else if((tk+=1/60)>3&&k<r.length){k++;continue}else if(tk>1&&tk%.5<1/60){const w=Math.random()<.5?1:-1;G.move(P.pos,-dz/d*w*.9,dx/d*w*.9,.36,false)}g.cam.yaw=Math.atan2(dx,dz);I.sim('forward',true);if(G.heightAt(P.pos.x+dx/d*.9,P.pos.z+dz/d*.9)>P.pos.y+.45&&P.grounded&&G.heightAt(P.pos.x+dx/d*.9,P.pos.z+dz/d*.9)<900)I.sim('jump');P.hp=P.maxHp;g.tick(1/60);t+=1/60;if(P.dead)return 'dead@'+r[k];if(P.pos.distanceTo(lp)<.01){if(++stuck>25){I.sim('jump');P.pos.x+=(Math.random()-.5)*.5;P.pos.z+=(Math.random()-.5)*.5}if(stuck>200)return 'stuck@'+(P.pos.x/2).toFixed(1)+','+(P.pos.z/2).toFixed(1)}else stuck=0;lp.copy(P.pos)}
  I.release('forward');adv(.4);return t<max?'ok '+t.toFixed(0)+'s':'timeout'};
 window.walk=walk;
 const names=[];

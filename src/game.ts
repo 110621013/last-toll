@@ -11,9 +11,10 @@ import { Audio } from './core/audio';
 import { Input } from './core/input';
 import { angDiff } from './core/math';
 import { FPS, backupSave, loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
-import { RUNES, WEAPONS, WEAPON_IDS, toggleRune, upgradeSave, type RuneId, type WeaponId } from './weapons';
+import { RUNES, WEAPONS, WEAPON_IDS, dropAt, rollDrops, toggleRune, upgradeSave, type RuneId, type WeaponId } from './weapons';
 import { FPS_BIND, Fps } from './fps/fps';
-import { GUN_IDS } from './fps/guns';
+import { GUN_IDS, type GunId } from './fps/guns';
+import { PARTS, SLOTS, autoFit, fit, partOf, variedDrops, type PartId, type Slot } from './fps/parts';
 import { Fx } from './fx';
 import { setPainted, signal } from './signal';
 import { StylePass } from './style';
@@ -85,13 +86,14 @@ export class Game {
 
   // ───── 流程 ─────
   start() { this.toTitle(); this.renderer.setAnimationLoop((t) => this.frame(t)); }
-  toTitle() { this.mode = 'title'; this.input.enabled = false; this.gen++; this.player.equip(); this.load(this.save.level); this.ui.showHud(false); this.ui.fade(false); this.ui.title(!!loadSave()); document.exitPointerLock?.(); }
+  toTitle() { this.mode = 'title'; this.input.enabled = false; this.gen++; this.player.equip(); this.fps?.refit(); this.load(this.save.level); this.ui.showHud(false); this.ui.fade(false); this.ui.title(!!loadSave()); document.exitPointerLock?.(); }
   begin(fresh: boolean) {
     this.audio.start(); this.touch.fullscreen();
     if (fresh) { this.save = newSave(); writeSave(this.save); }
     const up = upgradeSave(this.save);
     if (up) { backupSave(this.save); this.save = up.save; writeSave(this.save); }
-    this.player.equip(); this.load(this.save.level); this.warm(); this.enter();
+    if (rollDrops(this.save, Math.random, this.fps ? variedDrops : undefined)) writeSave(this.save);
+    this.player.equip(); this.fps?.refit(); this.load(this.save.level); this.warm(); this.enter();
     if (up && (up.weapons || up.runes)) this.ui.toast(`進度已沿用，補上 ${up.weapons} 把武器、${up.runes} 枚符文。按 ${keyName(this.input.keys.menu[0] ?? '')} 可以更換`);
   }
   private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience(d.root); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
@@ -109,7 +111,7 @@ export class Game {
 
   load(i: number) {
     this.world?.dispose(); this.fx.clear(); this.hazards.clear(); this.stain?.o.removeFromParent(); this.stain = undefined;
-    const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high'); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art, d.theme.fade ?? 0); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
+    const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high', this.save.seed ? this.save.seed + i * 7919 : 0); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art, d.theme.fade ?? 0); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
     this.fps?.clear(); this.flow = new Int16Array(d.w * d.h);
     for (const g of this.world.gates) if (this.save.opened.includes(g.def.id)) this.world.openGate(g, true);
     for (const [id, o] of this.world.items) if (this.save.taken.includes(id)) o.visible = false;
@@ -167,6 +169,10 @@ export class Game {
   inscribe(id: WeaponId, r: RuneId) { if (!toggleRune(this.save, id, r)) return false; this.player.applyStats(); this.audio.play('pickup'); writeSave(this.save); return true; }
   /** 作弊用：直接增減能力，不花餘燼 */
   cheatStat(k: 'vig' | 'end' | 'str', n: number) { if (!this.save.cheat) return; const d = Math.max(-this.save[k], n); this.save[k] += d; this.save.lv = Math.max(1, this.save.lv + d); this.player.applyStats(); this.player.hp = this.player.maxHp; writeSave(this.save); }
+  /** 射擊模式：換配件，不給 p 就是拆掉 */
+  attach(gun: GunId, slot: Slot, p?: PartId) { fit(this.save, gun, slot, p); this.fps!.refit(); this.audio.play('bolt', 0.6); writeSave(this.save); }
+  /** 槍聲驚動附近的小怪。埋伏中的和頭目不受影響 */
+  alarm(r: number) { for (const e of this.enemies) if (e.state === 'idle' && !e.hidden && !e.isBoss && Math.hypot(e.pos.x - this.player.pos.x, e.pos.z - this.player.pos.z) < r) e.wake(); }
   levelUp(k: 'vig' | 'end' | 'str') { const c = levelCost(this.save.lv); if (this.save.embers < c) return; this.save.embers -= c; this.save.lv++; this.save[k]++; const hp = this.player.maxHp; this.player.applyStats(); this.player.hp += this.player.maxHp - hp; this.audio.play('pickup'); writeSave(this.save); }
 
   private nextLevel() {
@@ -190,7 +196,8 @@ export class Game {
     for (const i of b.items) if (!this.save.taken.includes(i.id)) near(i.x, i.z, '拾取', () => {
       this.save.taken.push(i.id); this.world.items.get(i.id)!.visible = false; this.audio.play('pickup');
       if (i.kind === 'shard') { this.save.shards++; this.player.flasks++; } else if (i.kind === 'stone') this.save.stones++; else if (i.kind === 'embers') this.save.embers += i.amount;
-      this.player.applyStats(); const rune = i.kind === 'rune' ? RUNES[i.id as RuneId] : null; this.ui.toast(rune ? `符文「${rune.ch}」：${rune.text}。在角色頁刻到武器上` : ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
+      this.player.applyStats(); const rune = i.kind === 'rune' ? RUNES[dropAt(this.save, i.id as RuneId)] : null, part = this.fps && rune ? partOf(dropAt(this.save, i.id as RuneId)) : undefined; if (part) { autoFit(this.save, part); this.fps!.refit(); }
+      this.ui.toast(part ? `${SLOTS[PARTS[part].slot]}「${PARTS[part].name}」：${PARTS[part].text}。按 ${keyName(this.input.keys.menu[0] ?? '')} 更換` : rune ? `符文「${rune.ch}」：${rune.text}。在角色頁刻到武器上` : ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
     });
     if (this.stain) { const s = this.stain; near(s.x, s.z, '取回餘燼', () => { this.save.embers += s.n; s.o.removeFromParent(); this.stain = undefined; this.audio.play('pickup'); this.ui.toast(`取回餘燼 +${s.n}`); writeSave(this.save); }); }
     for (const g of this.world.gates) if (!g.open) {
@@ -203,7 +210,7 @@ export class Game {
   }
 
   private updateLock() {
-    if (this.fps) { this.lock = undefined; this.input.wheel = 0; return; }
+    if (this.fps) { this.lock = undefined; if (this.input.wheel) this.fps.wheel(Math.sign(this.input.wheel)); this.input.wheel = 0; return; }
     const p = this.player.pos, L = this.lock;
     const cand = () => this.enemies.filter((e) => e.alive && e.state !== 'dormant' && !(e.hidden && !e.isBoss) && e.pos.distanceTo(p) < 19 && Math.abs(e.pos.y - p.y) < 7 && this.world.grid.sight(p.x, p.y + 1.6, p.z, e.pos.x, e.pos.y + 1.4, e.pos.z)).map((e) => ({ e, a: angDiff(this.cam.yaw, Math.atan2(e.pos.x - p.x, e.pos.z - p.z)), d: e.pos.distanceTo(p) }));
     const pick = (max: number) => cand().filter((c) => Math.abs(c.a) < max).sort((a, b) => a.d + Math.abs(a.a) * 6 - b.d - Math.abs(b.a) * 6)[0]?.e;

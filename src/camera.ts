@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { KEY_TURN } from './config';
 import { angDiff, clamp, damp } from './core/math';
-import { EYE, FOV, FOV_ADS } from './fps/fps';
+import { EYE, FOV } from './fps/fps';
 import type { Game } from './game';
 
 /** 第三人稱鏡頭：滑鼠環繞、鎖定跟隨、撞牆拉近、震動 */
@@ -15,14 +15,14 @@ export class CameraRig {
   private eye = EYE; private tilt = 0; private feet = 0;
   /** 第一人稱：眼睛在頭部，後座直接加在視角上 */
   private first(dt: number) {
-    const g = this.g, i = g.input, p = g.player, F = g.fps!, s = 0.0023 * g.settings.sens * (1 - F.ads * 0.35); this.t += dt;
+    const g = this.g, i = g.input, p = g.player, F = g.fps!, s = 0.0023 * g.settings.sens * (1 - F.ads * (1 - Math.tan(F.fovAds * Math.PI / 360) / Math.tan(FOV * Math.PI / 360))); this.t += dt;
     if (!p.dead) { this.yaw -= i.mx * s; this.pitch = clamp(this.pitch + i.my * s, -1.45, 1.45); const k = +i.held('camLeft') - +i.held('camRight'); this.turnV += (k * KEY_TURN * g.settings.sens - this.turnV) * damp(14, dt); this.yaw += this.turnV * dt; }
     i.mx = i.my = 0;
     const h = p.dead ? 0.3 : p.state === 'rest' ? 0.95 : p.state === 'broken' ? 1.05 : EYE; this.eye += (h - this.eye) * damp(p.dead ? 5 : 20, dt); this.tilt += ((p.dead ? 1.1 : (p.state === 'stagger' ? 0.09 : 0)) - this.tilt) * damp(p.dead ? 5 : 16, dt);
     this.feet = Math.abs(p.pos.y - this.feet) > 1.5 || !p.grounded ? p.pos.y : this.feet + (p.pos.y - this.feet) * damp(18, dt);
     this.cam.position.set(p.pos.x, this.feet + this.eye, p.pos.z); this.cam.rotation.order = 'YXZ'; this.sh *= 1 - damp(8, dt); const q = this.sh * 0.05;
     this.cam.rotation.set(clamp(-this.pitch + F.rx, -1.55, 1.55) + Math.sin(this.t * 71) * q, this.yaw + Math.PI - F.ry + Math.sin(this.t * 63) * q, this.tilt + Math.sin(this.t * 57) * q);
-    const fov = FOV + (FOV_ADS - FOV) * F.ads + (p.sprinting ? 5 : 0); if (Math.abs(this.cam.fov - fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * damp(18, dt); this.cam.updateProjectionMatrix(); }
+    const fov = FOV + (F.fovAds - FOV) * F.ads + (p.sprinting ? 5 : 0); if (Math.abs(this.cam.fov - fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * damp(18, dt); this.cam.updateProjectionMatrix(); }
   }
   update(dt: number) {
     if (this.g.fps && this.g.mode !== 'title') { this.first(dt); return; }

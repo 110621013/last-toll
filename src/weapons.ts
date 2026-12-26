@@ -106,7 +106,20 @@ export const RUNE_SLOTS = 2;
 
 /** 取得與否直接看存檔原有的頭目與道具紀錄，不另外存一份，舊存檔才不會對不上 */
 export const ownsWeapon = (s: SaveData, id: WeaponId) => !!s.cheat || !WEAPONS[id].boss || s.bosses.includes(WEAPONS[id].boss!) || s.level >= WEAPON_IDS.indexOf(id);
-export const ownsRune = (s: SaveData, id: RuneId) => !!s.cheat || s.taken.includes(id);
+/** taken 記的是「撿過哪個點」，再查這趟旅程那個點放了什麼 */
+export const dropAt = (s: SaveData, spot: RuneId): RuneId => { const r = s.drops?.[spot]; return r && Object.hasOwn(RUNES, r) ? r : spot; };
+export const picked = (s: SaveData, id: RuneId) => RUNE_IDS.some((p) => dropAt(s, p) === id && s.taken.includes(p));
+/**
+ * 替這趟旅程打散符文（射擊模式是配件）。已經撿過的點維持原樣，只有還沒撿的會互換，所以舊存檔不會掉東西。
+ * good 可以拒絕不理想的結果，試太多次就直接採用。
+ */
+export function rollDrops(s: SaveData, rnd: () => number = Math.random, good: (d: Record<RuneId, RuneId>) => boolean = () => true): boolean {
+  if (s.drops) return false;
+  const free = RUNE_IDS.filter((p) => !s.taken.includes(p)), all = Object.fromEntries(RUNE_IDS.map((p) => [p, p])) as Record<RuneId, RuneId>;
+  for (let k = 0; k < 300; k++) { const l = [...free]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } free.forEach((p, i) => (all[p] = l[i])); if (good(all)) break; }
+  s.drops = all; s.seed = 1 + Math.floor(rnd() * 1e9); return true;
+}
+export const ownsRune = (s: SaveData, id: RuneId) => !!s.cheat || picked(s, id);
 /** 可刻的數量，作弊模式不限 */
 export const runeSlots = (s: SaveData) => (s.cheat ? RUNE_IDS.length : RUNE_SLOTS);
 export const equipped = (s: SaveData): WeaponId => (s.weapon && Object.hasOwn(WEAPONS, s.weapon) && ownsWeapon(s, s.weapon) ? s.weapon : 'sword');
