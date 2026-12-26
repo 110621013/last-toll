@@ -6,7 +6,7 @@ import type { Game } from '../game';
 /** 動作、文字、直徑、距右、距下（px，會隨螢幕縮放） */
 const BUTTONS: [Action, string, number, number, number][] = [
   ['light', '輕擊', 78, 22, 86], ['heavy', '重擊', 58, 22, 174], ['guard', '盾', 66, 112, 112], ['roll', '翻滾', 66, 104, 26],
-  ['jump', '跳', 56, 32, 16], ['lock', '鎖定', 50, 94, 192], ['heal', '回復', 54, 186, 20], ['slide', '滑鏟', 54, 188, 88],
+  ['jump', '跳', 56, 32, 16], ['lock', '鎖定', 50, 94, 192], ['heal', '回復', 54, 186, 20], ['slide', '滑鏟', 54, 186, 20],
 ];
 const R = 52;
 /** 按著射擊或衝刺拖曳時，視角速度是平常滑動的幾倍 */
@@ -28,9 +28,10 @@ export class Touch {
     L.className = 'touch hide';
     this.stick.className = 'stick hide'; this.stick.innerHTML = '<i></i>'; L.append(this.stick);
     const gun: Partial<Record<Action, string>> = { light: '射擊', heavy: '開鏡', guard: '換彈', roll: '衝刺' };
-    for (const [a, t0, d, r, b] of BUTTONS) {
+    for (const [a, t0, d, r0, b0] of BUTTONS) {
       if (a === (FPS ? 'lock' : 'slide')) continue;
-      const t = (FPS && gun[a]) || t0;
+      // 射擊模式沒有鎖定鍵，回復放到那個空位（開鏡和換彈之間），原本的位置讓給滑鏟
+      const [r, b] = FPS && a === 'heal' ? [92, 190] : [r0, b0], t = (FPS && gun[a]) || t0;
       let at = [0, 0]; const e = document.createElement('div'); e.className = `tb ${a}`; e.textContent = t; e.style.cssText = `--d:${d};--r:${r};--b:${b}`;
       if (a === 'heal') this.heal = e; if (a === 'heavy') this.aim = e;
       e.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); e.setPointerCapture(ev.pointerId); e.classList.add('dn'); i.press(a); at = [ev.clientX, ev.clientY]; });
