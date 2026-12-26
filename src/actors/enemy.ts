@@ -22,6 +22,8 @@ export class Enemy {
   atk?: EnemyAttack; atkName = '';
   showBar = 0; guarding = false;
   dropped = false;
+  /** 手鐘留下的鐘印層數與剩餘秒數 */
+  marks = 0; markT = 0;
   private home: THREE.Vector3; private homeYaw: number;
   private hitDone = false; private fired = false; private waves = 0;
   private strafeDir = 1; private wait = 0; private postureDelay = 0;
@@ -119,7 +121,7 @@ export class Enemy {
 
   update(dt: number) {
     const g = this.g, p = g.player;
-    this.moveSpeedPrev = this.moveSpeed; this.t += dt; this.showBar -= dt; this.steady -= dt; this.cutT -= dt;
+    this.moveSpeedPrev = this.moveSpeed; this.t += dt; this.showBar -= dt; this.steady -= dt; this.cutT -= dt; if (this.marks && (this.markT -= dt) <= 0) this.marks = 0;
     this.moveSpeed = 0; this.fwd = 1; this.side = 0; this.spin = 0;
     if (this.posture > 0 && this.state !== 'broken' && (this.postureDelay -= dt) <= 0) this.posture = Math.max(0, this.posture - dt * this.def.posture * 0.085);
     if (this.knock.lengthSq() > 0.01) { g.world.grid.move(this.pos, this.knock.x * dt, this.knock.z * dt, this.radius, true); this.knock.multiplyScalar(1 - damp(9, dt)); }

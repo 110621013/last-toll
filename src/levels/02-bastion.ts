@@ -55,6 +55,7 @@ export const bastion: LevelDef = {
     b.enemy('archer', 46, 30, 0); b.enemy('spear', 46, 24, 0); b.enemy('husk', 45.2, 17, 0);
     b.enemy('archer', 35, 17, 1.5); b.enemy('knight', 28, 18.5, 1.5);
 
+    b.rune('r-wall', 10.6, 36); b.rune('r-lung', 21.4, 20.6);
     b.item('b-stone', 'stone', 5.2, 29.2); b.item('b-shard', 'shard', 34, 19.8); b.item('b-emb', 'embers', 46, 14.8, 260); b.item('b-emb2', 'embers', 36.8, 29, 150);
     b.note(28.6, 53.5, '釘在城門上的命令', '「鐘響三聲，全軍撤退。\n鐘未響，任何人不得離崗。」');
     b.note(15.2, 40.6, '炭筆字', '橫掃過來的時候別往後退，跳起來。\n騎士抬盾時別硬砍。逼他出手，再打他的空檔。');

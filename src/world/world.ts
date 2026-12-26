@@ -316,7 +316,7 @@ export class World {
     add([...legs, paint(new THREE.CylinderGeometry(0.07, 0.22, 0.32, 10), 0xb48a44, 0, 1.12, 0), paint(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 10), 0x7c5c2c, 0, 0.95, 0), ...[0, 1, 2, 3, 4, 5, 6].map((i) => paint(new THREE.IcosahedronGeometry(0.14, 0), 0x6a6458, Math.sin(i * 0.9) * 0.5, 0.05, Math.cos(i * 0.9) * 0.5))], T.x, T.z, this.bonfire);
     this.group.add(this.bonfire); this.flame(T.x, y(T.x, T.z) + 0.38, T.z, 1.5, 0xffb050); this.b.torches.push({ x: T.x, y: y(T.x, T.z) - 0.8, z: T.z }); this.grid.solids.push({ x: T.x, z: T.z, r: 0.5 });
     for (const n of b.notes) { add([paint(new THREE.BoxGeometry(0.5, 0.75, 0.16), 0x777260, 0, 0.36, 0, -0.18), paint(new THREE.BoxGeometry(0.7, 0.12, 0.4), 0x5c5848, 0, 0.05, 0)], n.x, n.z); this.flame(n.x, y(n.x, n.z) + 0.5, n.z, 0.6, 0x86b8ff); }
-    for (const i of b.items) this.items.set(i.id, this.flame(i.x, y(i.x, i.z) + 0.5, i.z, 0.95, i.kind === 'embers' ? 0xffd890 : i.kind === 'shard' ? 0xffc040 : 0xd8c0ff));
+    for (const i of b.items) this.items.set(i.id, this.flame(i.x, y(i.x, i.z) + 0.5, i.z, 0.95, i.kind === 'embers' ? 0xffd890 : i.kind === 'shard' ? 0xffc040 : i.kind === 'rune' ? 0x7fe8d0 : 0xd8c0ff));
     for (const g of b.gates) {
       const w = g.w * CELL, bars: THREE.BufferGeometry[] = [];
       for (let i = 0; i <= w / 0.4; i++) bars.push(paint(new THREE.BoxGeometry(0.08, 4.4, 0.08), 0x34302c, -w / 2 + i * 0.4, 2.2, 0));

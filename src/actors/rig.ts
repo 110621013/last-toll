@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { damp, lerp, smooth } from '../core/math';
+import { clamp, damp, lerp, smooth } from '../core/math';
 import { signal, vivid } from '../signal';
 import { glowTex } from '../world/textures';
 import { BASE, JOINTS, SWINGS, type Joint, type Pose, type SwingName } from './poses';
 
-export type Weapon = 'sword' | 'rusty' | 'spear' | 'great' | 'bow' | 'staff' | 'shovel' | 'knight' | 'bell' | 'oar' | 'hammer' | 'claw';
+export type Weapon = 'sword' | 'rusty' | 'spear' | 'great' | 'bow' | 'staff' | 'shovel' | 'knight' | 'bell' | 'oar' | 'hammer' | 'claw' | 'handbell';
 export interface Look {
   scale: number; bulk: number; skin: number; cloth: number; armor: number; trim: number;
   helm: 'hood' | 'knight' | 'bare' | 'horned' | 'veil';
   weapon: Weapon; shield?: 'kite' | 'round'; cape?: number; robe?: boolean; /** 半透明的回聲 */ alpha?: number; eye?: number; plate?: boolean;
+  /** 左手握在武器柄上的位置，有設就用反向運動學貼上去 */ leftHand?: number;
 }
-export const WEAPON_LEN: Record<Weapon, number> = { sword: 1.05, rusty: 0.85, spear: 1.7, great: 1.5, bow: 0.3, staff: 1.0, shovel: 1.6, knight: 1.4, bell: 1.55, oar: 2.0, hammer: 1.45, claw: 0.3 };
+export const WEAPON_LEN: Record<Weapon, number> = { sword: 1.05, rusty: 0.85, spear: 1.7, great: 1.5, bow: 0.3, staff: 1.0, shovel: 1.6, knight: 1.4, bell: 1.55, oar: 2.0, hammer: 1.45, claw: 0.3, handbell: 0.5 };
 
 type Bucket = { cloth: THREE.BufferGeometry[]; metal: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[] };
 const col = new THREE.Color();
@@ -65,6 +66,10 @@ function weaponGeo(w: Weapon, L: Look, b: Bucket) {
     if (L.eye) b.glow.push(paint(box(0.31, 0.08, 0.1), L.eye, 0, 0, 1.28));
   } else if (w === 'claw') {
     for (const i of [-1, 0, 1]) b.metal.push(paint(cyl(0.002, 0.014, 0.24, 4), 0x8a9a8c, i * 0.03, 0, 0.12, Math.PI / 2));
+  } else if (w === 'handbell') {
+    b.cloth.push(paint(cyl(0.022, 0.026, 0.3), wood, 0, 0, 0.02, Math.PI / 2)); b.metal.push(paint(ball(0.035), L.trim, 0, 0, -0.14));
+    b.metal.push(paint(cyl(0.055, 0.15, 0.26, 10), 0xc09a50, 0, 0, 0.3, -Math.PI / 2)); b.metal.push(paint(cyl(0.16, 0.16, 0.035, 10), 0x8a6a34, 0, 0, 0.44, -Math.PI / 2));
+    b.glow.push(paint(ball(0.045), 0xffe0a0, 0, 0, 0.45));
   } else if (w === 'bell') {
     b.metal.push(paint(cyl(0.028, 0.034, 1.9), dark, 0, 0, 0.3, Math.PI / 2));
     b.metal.push(paint(cyl(0.13, 0.27, 0.46, 12), 0xb08a48, 0, -0.1, 1.35)); b.metal.push(paint(cyl(0.28, 0.28, 0.05, 12), 0x7a5c2c, 0, -0.33, 1.35));
@@ -85,6 +90,9 @@ export class Rig {
   private mats: THREE.MeshStandardMaterial[] = [];
   private cape: THREE.Object3D[] = [];
   private cur = {} as Record<Joint, THREE.Vector3>;
+  /** 站姿，招式收招後會回到這裡 */
+  base: Pose = BASE;
+  private mount = new THREE.Group();
   private curY = 0; private curTilt = 0;
   private flashT = 0;
   private flashC = new THREE.Color();
@@ -172,7 +180,8 @@ export class Rig {
     put(L.weapon === 'bow' ? wrL : wrR, (b) => weaponGeo(L.weapon, L, b), this.armMats);
     this.halo.visible = false; this.root.add(this.halo);
     wrR.add(this.tip, this.hilt); this.tip.position.z = WEAPON_LEN[L.weapon]; this.hilt.position.z = WEAPON_LEN[L.weapon] * 0.35;
-    if (L.shield) put(wrL, (b) => {
+    this.mount.position.y = 0.06; wrL.add(this.mount);
+    if (L.shield) put(this.mount, (b) => {
       const k = L.shield === 'kite';
       const g = k ? cyl(0.3, 0.3, 0.05, 5) : cyl(0.3, 0.3, 0.05, 12);
       if (k) g.scale(0.85, 1, 1.35);
@@ -206,7 +215,7 @@ export class Rig {
     }
     const t = performance.now() / 1000;
     for (const n of JOINTS) {
-      const b = target[n] ?? BASE[n] ?? [0, 0, 0], c = this.cur[n];
+      const b = target[n] ?? this.base[n] ?? [0, 0, 0], c = this.cur[n];
       let [x, y, z] = b;
       if (speed > 0.05) {
         const c1 = Math.cos(this.phase);
@@ -220,11 +229,13 @@ export class Rig {
     }
     if (this.shiver > 0) { this.j.spine.rotation.z += Math.sin(t * 58) * 0.035 * this.shiver; this.j.spine.rotation.x -= 0.09 * this.shiver; }
     const bob = speed > 0.05 ? Math.abs(Math.sin(this.phase)) * 0.045 * Math.min(1, speed / 4) : 0;
-    this.curY = lerp(this.curY, (target.y ?? BASE.y ?? 0) + bob, a);
+    this.curY = lerp(this.curY, (target.y ?? this.base.y ?? 0) + bob, a);
     this.curTilt = lerp(this.curTilt, target.tilt ?? 0, damp(7, dt));
     this.j.hips.position.y = 0.95 + this.curY;
     this.tumble.rotation.x = tumble + this.curTilt;
     this.tumble.position.y = 0.7 - Math.min(1, Math.abs(this.curTilt) / 1.5) * 0.55 - (tumble ? 0.12 : 0);
+    if (this.look.leftHand !== undefined) this.grip(this.look.leftHand);
+    if (this.look.shield) this.faceShield();
     this.cape.forEach((o, i) => {
       const want = (i ? 0.05 : 0.12) + speed * (i ? 0.035 : 0.075) * Math.max(0, fwd) + Math.sin(t * 2.4 + i * 0.9 + this.phase) * 0.05;
       o.rotation.x = lerp(o.rotation.x, want, damp(6, dt));
@@ -245,6 +256,24 @@ export class Rig {
     }
   }
 
+  /** 盾面永遠直立、朝向身體外側。只跟著手腕轉的話，手臂一彎盾就會平躺 */
+  private faceShield() {
+    this.root.updateWorldMatrix(true, true);
+    const w = this.j.wrL, p = this.body.worldToLocal(w.getWorldPosition(new THREE.Vector3())), q = this.body.getWorldQuaternion(new THREE.Quaternion());
+    const a = Math.atan2(p.x * 1.25, p.z), want = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a < 0 ? a * 0.15 : a);
+    this.mount.quaternion.copy(w.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q).multiply(want));
+  }
+  /** 左手貼到武器柄上；柄離肩膀太遠時漸漸放開 */
+  private grip(at: number) {
+    this.root.updateWorldMatrix(true, true);
+    const s = this.j.shL, e = this.j.elL, v = this.j.spine.worldToLocal(this.j.wrR.localToWorld(new THREE.Vector3(0, 0, at))).sub(s.position), d = v.length();
+    const k = clamp((0.86 - d) / 0.2, 0, 1); if (!k) return;
+    const r = clamp(d, 0.16, 0.595), bend = -(Math.PI - Math.acos(clamp((0.18 - r * r) / 0.18, -1, 1)));
+    const hand = new THREE.Vector3(0, -0.3 - 0.3 * Math.cos(bend), -0.3 * Math.sin(bend)).normalize();
+    s.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(hand, v.normalize()), k);
+    e.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(bend, 0, 0)), k);
+  }
+
   /** 依攻擊時間軸擺姿勢。回傳旋身角度 */
   swing(name: SwingName, t: number, w: number, a: number, r: number, dt: number): number {
     const s = SWINGS[name] as { wind: Pose; hit: Pose; spin?: number };
@@ -253,7 +282,7 @@ export class Rig {
     this.shiver = 0;
     if (t < w + a) { this.pose(s.hit, dt, 5.5 / a); return s.spin ? back + (s.spin - back) * smooth((t - w) / a) : 0; }
     const u = (t - w - a) / r;
-    this.pose(u < 0.4 ? s.hit : BASE, dt, u < 0.4 ? 14 : 8);
+    this.pose(u < 0.4 ? s.hit : this.base, dt, u < 0.4 ? 14 : 8);
     return 0;
   }
 

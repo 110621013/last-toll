@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { newSave, type SaveData } from '../src/core/save';
+import { LEVELS } from '../src/levels';
+import { LevelBuilder } from '../src/levels/builder';
+import { RUNES, RUNE_IDS, WEAPONS, WEAPON_IDS, bonus, equipped, inscribed, ownsRune, ownsWeapon, toggleRune, upgradeSave } from '../src/weapons';
+
+/** 加入武器之前的存檔長這樣 */
+const old = { level: 3, embers: 812, lv: 14, vig: 5, end: 4, str: 4, shards: 2, stones: 2, opened: ['g1', 'b1', 'c1'], taken: ['g-shard', 'b-stone', 'c-stone', 'c-shard'], bosses: ['gravedigger', 'severin', 'elaine'] } as SaveData;
+
+describe('舊存檔', () => {
+  const up = upgradeSave(structuredClone(old))!;
+  it('原本的進度一個都沒變', () => {
+    const { weapon, runes, taken, ...rest } = up.save, { taken: before, ...want } = old;
+    expect(rest).toEqual(want); expect(taken.slice(0, before.length)).toEqual(before); expect(weapon).toBe('sword'); expect(runes).toEqual({});
+  });
+  it('補上打贏過的頭目武器和走過關卡的符文，目前這關的留在地圖上', () => {
+    expect(WEAPON_IDS.filter((w) => ownsWeapon(up.save, w))).toEqual(['sword', 'shovel', 'longsword', 'handbell']);
+    expect(RUNE_IDS.filter((r) => ownsRune(up.save, r))).toEqual(RUNE_IDS.filter((r) => RUNES[r].level < 3));
+  });
+  it('只升級一次；新存檔不用升級', () => { expect(upgradeSave(up.save)).toBeNull(); expect(upgradeSave(newSave())).toBeNull(); });
+  it('裝備或銘刻的紀錄壞掉時退回預設', () => {
+    const s = { ...newSave(), weapon: 'hammer', runes: { sword: ['r-keen', 'nope'] } } as unknown as SaveData;
+    expect(equipped(s)).toBe('sword'); expect(inscribed(s, 'sword')).toEqual([]);
+  });
+});
+describe('銘刻', () => {
+  it('最多兩枚，可以抹去，只作用在裝備中的武器', () => {
+    const s: SaveData = { ...newSave(), taken: ['r-keen', 'r-firm', 'r-wall'], bosses: ['gravedigger'] };
+    expect(toggleRune(s, 'sword', 'r-keen')).toBe(true); expect(toggleRune(s, 'sword', 'r-firm')).toBe(true); expect(toggleRune(s, 'sword', 'r-wall')).toBe(false); expect(toggleRune(s, 'sword', 'r-end')).toBe(false);
+    expect(bonus(s).atk).toBeCloseTo(0.1); s.weapon = 'shovel'; expect(bonus(s).atk).toBe(0); s.weapon = 'sword'; toggleRune(s, 'sword', 'r-keen'); expect(inscribed(s, 'sword')).toEqual(['r-firm']);
+  });
+  it('每枚符文都放在標示的那一關', () => {
+    LEVELS.forEach((d, i) => expect(new LevelBuilder(d).items.filter((x) => x.kind === 'rune').map((x) => x.id).sort()).toEqual(RUNE_IDS.filter((r) => RUNES[r].level === i).sort()));
+  });
+});
+it('每把頭目武器都對得到關卡順序', () => { WEAPON_IDS.forEach((w, i) => { if (i) expect(new LevelBuilder(LEVELS[i - 1]).boss.type).toBe(WEAPONS[w].boss); }); });

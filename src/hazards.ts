@@ -39,7 +39,13 @@ export class GroundTell {
 /** 會傷害玩家的場上物件：投射物、震波（要跳）、地面法陣（要離開） */
 export class Hazards {
   private shots: Shot[] = []; private waves: Wave[] = []; private zones: Zone[] = []; private ghosts: Ghost[] = [];
+  private chimes: { o: THREE.Mesh<THREE.TorusGeometry, THREE.Material>; v: THREE.Vector3; life: number; hit: (e: Enemy) => boolean }[] = [];
   constructor(private g: Game) {}
+  /** 玩家的鐘波：飛到第一個敵人為止。hit 回傳 false 代表穿過去 */
+  chime(at: THREE.Vector3, dir: THREE.Vector3, speed: number, life: number, hit: (e: Enemy) => boolean) {
+    const o = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.045, 6, 22), this.mat(0xffd890, 0.95)); o.position.copy(at); o.rotation.y = Math.atan2(dir.x, dir.z); this.g.scene.add(o);
+    this.chimes.push({ o, v: dir.clone().multiplyScalar(speed), life, hit });
+  }
   private mat = (c: number, o = 0.8) => signal(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide }));
 
   shoot(kind: 'arrow' | 'orb' | 'blade' | 'tide', at: THREE.Vector3, yaw: number, vy: number, speed: number, homing: number, dmg: number, post: number, stam: number, from: Enemy) {
@@ -109,6 +115,13 @@ export class Hazards {
       if (dead) { g.fx.burst(o, 14, s.kind === 'orb' || s.kind === 'tide' ? 0x8fbcff : s.kind === 'blade' ? 0xff8a3c : 0xcbb890, 3, 0.09, 0.35); this.kill(s.o); }
       return !dead;
     });
+    this.chimes = this.chimes.filter((s) => {
+      s.life -= dt; const o = s.o.position; o.addScaledVector(s.v, dt); s.o.scale.addScalar(dt * 1.2); if (Math.random() < dt * 30) g.fx.burst(o, 1, 0xffd890, 0.4, 0.09, 0.3);
+      let dead = s.life <= 0 || g.world.grid.visualAt(o.x, o.z) > o.y + 0.1;
+      if (!dead) for (const e of g.enemies) if (e.alive && !e.hidden && Math.hypot(e.pos.x - o.x, e.pos.z - o.z) < e.radius + 0.45 && o.y > e.pos.y - 0.4 && o.y < e.pos.y + e.rig.height + 0.5 && s.hit(e)) { dead = true; break; }
+      if (dead) { g.fx.burst(o, 10, 0xffd890, 2.5, 0.08, 0.3); this.kill(s.o); }
+      return !dead;
+    });
     this.waves = this.waves.filter((w) => {
       if (w.wait > 0) { w.wait -= dt; w.r = 0.4 + Math.sin(w.wait * 30) * 0.08; } else w.r += w.speed * dt; w.m.scale.set(w.r, w.r, 1); const k = 1 - w.r / w.max; (w.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, k * 2); ((w.m.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.min(0.3, k);
       const d = Math.hypot(p.pos.x - w.x, p.pos.z - w.z);
@@ -140,5 +153,5 @@ export class Hazards {
       if (go < 0.45) return true; this.endGhost(q); return false;
     });
   }
-  clear() { [...this.shots.map((s) => s.o), ...this.waves.map((w) => w.m), ...this.zones.map((z) => z.m)].forEach((o) => this.kill(o)); this.shots = []; this.waves = []; this.zones = []; this.ghosts.forEach((q) => { q.rig.dispose(); q.tell.dispose(); }); this.ghosts = []; }
+  clear() { [...this.chimes.map((s) => s.o), ...this.shots.map((s) => s.o), ...this.waves.map((w) => w.m), ...this.zones.map((z) => z.m)].forEach((o) => this.kill(o)); this.chimes = []; this.shots = []; this.waves = []; this.zones = []; this.ghosts.forEach((q) => { q.rig.dispose(); q.tell.dispose(); }); this.ghosts = []; }
 }

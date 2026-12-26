@@ -55,6 +55,7 @@ export const foundry: LevelDef = {
     b.enemy('pourer', 24, 20.6, 0.8); b.enemy('smith', 31, 21.8, 0.4);
     b.enemy('slag', 12, 41, 1.4); b.enemy('slag', 8, 37, 0.6); b.enemy('pourer', 5.6, 20, 0.6); b.enemy('smith', 9, 18.4, 0);
 
+    b.rune('r-iron', 6, 22.6); b.rune('r-ash', 48, 42.6);
     b.item('f-stone', 'stone', 5.4, 15.4); b.item('f-shard', 'shard', 50.6, 24.6); b.item('f-emb', 'embers', 48.8, 35.2, 500); b.item('f-emb2', 'embers', 7.2, 42.6, 380); b.item('f-emb3', 'embers', 36.6, 35.2, 260);
     b.note(30.8, 57.6, '學徒的守則', '別問爐裡熔的是誰。\n別記住他們的名字。\n記住了，鐘就不會響。');
     b.note(14.6, 35.4, '鑄造紀錄 · 第一口', '銅，四千斤。錫，九百斤。\n名字，一個。自願。\n\n備註：他問我會不會痛。我說不會。\n我說謊了。');

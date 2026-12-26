@@ -1,17 +1,27 @@
 import * as THREE from 'three';
-import { PLAYER as P, PLAYER_ATTACKS, type PlayerAttack, type PlayerAttackName } from '../config';
+import { PLAYER as P, type PlayerAttack, type PlayerAttackName } from '../config';
+import { SPECIAL, WEAPONS, bonus, equipped, type WeaponDef, type WeaponId } from '../weapons';
 import { angDiff, clamp, damp, turn } from '../core/math';
 import type { Game } from '../game';
 import { PIT_Y } from '../world/grid';
-import { GUARD, POSES } from './poses';
-import { Rig } from './rig';
+import { BASE, GUARD, GUARD2, HOLD2, HOLD_SHIELD, POSES } from './poses';
+import { Rig, type Look } from './rig';
 import type { Enemy } from './enemy';
 
 export interface Hit { dmg: number; posture: number; stamina: number; x: number; z: number; knock: number; unblockable?: boolean }
 type State = 'move' | 'attack' | 'roll' | 'stagger' | 'broken' | 'heal' | 'dead' | 'riposte' | 'rest';
 
+const LOOK: Look = { scale: 1, bulk: 1, skin: 0xb59a80, cloth: 0x33404a, armor: 0x8b929a, trim: 0xb08d4c, helm: 'hood', weapon: 'sword', cape: 0x4f2623 };
+const lookOf = (w: WeaponDef): Look => ({ ...LOOK, weapon: w.model, shield: w.shield ? 'kite' : undefined, leftHand: w.leftHand, eye: undefined });
+const baseOf = (w: WeaponDef) => (w.shield ? HOLD_SHIELD : w.leftHand === undefined ? BASE : HOLD2);
+/** 這些招式算重擊：能敲開盾與鐘殼、打斷出招 */
+const HEAVY: PlayerAttackName[] = ['heavy', 'counter', 'jump'];
+
 export class Player {
-  rig = new Rig({ scale: 1, bulk: 1, skin: 0xb59a80, cloth: 0x33404a, armor: 0x8b929a, trim: 0xb08d4c, helm: 'hood', weapon: 'sword', shield: 'kite', cape: 0x4f2623 });
+  weaponId: WeaponId = 'sword'; weapon: WeaponDef = WEAPONS.sword; bonus = bonus({ bosses: [], taken: [], level: 0 } as never);
+  rig = new Rig(lookOf(WEAPONS.sword));
+  /** 熔心鎚的熱度（0～100）、長劍完美格擋後的強化秒數、蓄力秒數 */
+  heat = 0; edge = 0; private heatHold = 0; private chargeT = 0; private landed = false;
   pos = new THREE.Vector3(); vel = new THREE.Vector3(); yaw = Math.PI;
   hp = P.hp; stamina = P.stamina; posture = 0; flasks = P.flasks;
   maxHp = P.hp; maxStamina = P.stamina; atkMul = 1; maxFlasks = P.flasks;
@@ -26,21 +36,31 @@ export class Player {
   private push = 0; private stepT = 0; private airT = 0; private healed = false; private target?: Enemy; private fallFrom = 0;
   private safe = new THREE.Vector3();
 
-  constructor(private g: Game) {}
+  constructor(private g: Game) { this.rig.base = baseOf(this.weapon); }
   get dead() { return this.state === 'dead'; }
 
+  /** 依存檔換上武器，模型整個重建 */
+  equip() {
+    const id = equipped(this.g.save); this.heat = this.edge = this.chargeT = 0;
+    if (id !== this.weaponId) {
+      this.weaponId = id; this.weapon = WEAPONS[id]; const old = this.rig; this.rig = new Rig(lookOf(this.weapon)); this.rig.base = baseOf(this.weapon);
+      this.rig.root.position.copy(old.root.position); this.rig.root.rotation.copy(old.root.rotation); old.dispose(); this.g.scene.add(this.rig.root); this.rig.pose(this.state === 'rest' ? POSES.rest : {}, 1, 20);
+    }
+    this.applyStats();
+  }
   applyStats() {
-    const s = this.g.save;
-    this.maxHp = P.hp + s.vig * 14; this.maxStamina = P.stamina + s.end * 8;
-    this.atkMul = 1 + s.str * 0.08 + s.stones * 0.15; this.maxFlasks = P.flasks + s.shards;
+    const s = this.g.save, b = this.bonus = bonus(s);
+    this.maxHp = P.hp + s.vig * 14 + b.hp; this.maxStamina = P.stamina + s.end * 8 + b.stamina;
+    this.atkMul = (1 + s.str * 0.08 + s.stones * 0.15) * (1 + b.atk); this.maxFlasks = P.flasks + s.shards;
+    this.hp = Math.min(this.hp, this.maxHp); this.stamina = Math.min(this.stamina, this.maxStamina);
   }
   spawnAt(x: number, z: number, yaw: number) {
     this.applyStats();
     this.pos.set(x, this.g.world.grid.heightAt(x, z), z); this.safe.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.hp = this.maxHp; this.stamina = this.maxStamina; this.posture = 0; this.flasks = this.maxFlasks;
-    this.set('move'); this.grounded = true; this.invuln = 1; this.soaked = 0;
+    this.set('move'); this.grounded = true; this.invuln = 1; this.soaked = 0; this.heat = this.edge = 0;
   }
-  private set(s: State) { this.state = s; this.t = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; } }
+  private set(s: State) { this.state = s; this.t = 0; this.chargeT = 0; this.rig.shiver = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; } }
   private spend(v: number) { this.stamina = Math.max(-15, this.stamina - v); this.stamDelay = P.staminaDelay; }
 
   private wish() {
@@ -55,8 +75,13 @@ export class Player {
   update(dt: number) {
     const g = this.g, i = g.input;
     this.t += dt; this.invuln -= dt; if (this.soaked > 0) { this.soaked -= dt; if (Math.random() < dt * 14) g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 1, 0x9fe0e8, 0.5, 0.1, 0.5); } this.guardFlash -= dt; this.counterT -= dt; this.comboT -= dt;
-    if ((this.stamDelay -= dt) <= 0 && !this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + P.staminaRegen * dt * (this.guarding ? P.guardRegenMul : 1));
+    if ((this.stamDelay -= dt) <= 0 && !this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + P.staminaRegen * (1 + this.bonus.regen) * dt * (this.guarding ? P.guardRegenMul : 1));
     if (this.state !== 'broken' && (this.postDelay -= dt) <= 0) this.posture = Math.max(0, this.posture - P.postureRegen * dt * (this.guarding ? 0.6 : 1));
+    if (this.edge > 0) this.edge -= dt;
+    if (this.heat > 0 && (this.heatHold -= dt) <= 0) this.heat = Math.max(0, this.heat - SPECIAL.heat.cool * dt);
+    // 武器發光代表狀態：強化中、發燙、蓄力
+    const hot = this.heat / 100, ch = this.weapon.charge ? this.chargeT / this.weapon.charge.time : 0;
+    this.rig.tell = this.edge > 0 ? 0.7 : hot > 0.05 ? hot * (hot > 0.8 ? 0.85 + Math.sin(this.g.time * 22) * 0.25 : 0.8) : ch * 0.9; this.rig.tellColor.set(hot > 0.05 ? 0xff5a1c : 0xffe2a0);
     const w = this.wish(), lock = g.lock;
     let speed = 0, fwd = 1, side = 0, tumble = 0;
     const face = (rate: number) => { if (lock) this.yaw = turn(this.yaw, Math.atan2(lock.pos.x - this.pos.x, lock.pos.z - this.pos.z), rate * dt); else if (w.lengthSq()) this.yaw = turn(this.yaw, Math.atan2(w.x, w.z), rate * dt); };
@@ -78,7 +103,7 @@ export class Player {
           face(12);
           if (speed > 0.2) { const a = angDiff(this.yaw, Math.atan2(this.vel.x, this.vel.z)); fwd = Math.cos(a); side = Math.sin(a); }
         } else if (w.lengthSq()) this.yaw = turn(this.yaw, Math.atan2(w.x, w.z), dt * 13);
-        const pose = !this.grounded ? POSES.jump : this.guardFlash > 0 ? POSES.guardHit : this.guarding ? GUARD : {};
+        const pose = !this.grounded ? POSES.jump : this.guardFlash > 0 && this.weapon.shield ? POSES.guardHit : this.guarding ? (this.weapon.shield ? GUARD : GUARD2) : {};
         this.rig.pose(pose, dt, this.guarding ? 22 : 13, this.grounded ? speed : 0, fwd, side);
         if (this.grounded && speed > 0.5 && (this.stepT += speed * dt) > (this.sprinting ? 2.3 : 1.75)) { this.stepT = 0; g.audio.play('step', this.sprinting ? 1.6 : 1); }
         break;
@@ -101,7 +126,7 @@ export class Player {
         if (this.t > 0.42 && !this.hits.has(e)) {
           this.hits.add(e);
           const c = e.center(new THREE.Vector3(), 0.5);
-          e.receive(115 * this.atkMul, 0, this.pos.x, this.pos.z, 4, true);
+          e.receive(115 * this.atkMul * (1 + this.bonus.crit), 0, this.pos.x, this.pos.z, 4, true);
           g.audio.play('crit'); g.cam.shake(0.45); g.stop(0.13); g.fx.burst(c, 60, 0xff5a30, 6, 0.1, 0.7); g.fx.burst(c, 30, 0xffe0a0, 8, 0.07, 0.4);
         }
         if (this.t > 1.1) this.set('move');
@@ -109,7 +134,7 @@ export class Player {
       }
       case 'heal':
         slide(w.x * 1.2, w.z * 1.2); face(6); this.rig.pose(POSES.heal, dt, 10, w.lengthSq() ? 1.2 : 0);
-        if (this.t > 0.55 && !this.healed) { this.healed = true; this.flasks--; this.hp = Math.min(this.maxHp, this.hp + P.healAmount + g.save.vig * 4); g.audio.play('heal'); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 36, 0xffc860, 1.8, 0.09, 1.1, 1.6); }
+        if (this.t > 0.55 && !this.healed) { this.healed = true; this.flasks--; this.hp = Math.min(this.maxHp, this.hp + (P.healAmount + g.save.vig * 4) * (1 + this.bonus.heal)); g.audio.play('heal'); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 36, 0xffc860, 1.8, 0.09, 1.1, 1.6); }
         if (this.t > 1.05) this.set('move');
         break;
       case 'stagger': slide(this.vel.x * (1 - damp(6, dt)), this.vel.z * (1 - damp(6, dt))); this.rig.pose(POSES.stagger, dt, 20); if (this.t > 0.42) this.set('move'); break;
@@ -126,7 +151,7 @@ export class Player {
     if (this.soaked > 0 && i.peek('roll')) { i.take('roll'); g.ui.hint('衣服浸濕了，暫時無法翻滾'); }
     if (this.stamina > 0 && this.grounded && i.take('roll')) {
       g.observe('roll');
-      this.spend(P.rollCost); this.set('roll'); this.rolled = true;
+      this.spend(P.rollCost * (1 - this.bonus.roll)); this.set('roll'); this.rolled = true;
       if (w.lengthSq()) this.rollDir.copy(w); else this.rollDir.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).negate();
       g.audio.play('roll'); g.fx.burst(this.pos, 8, 0x9a8c70, 1.5, 0.12, 0.5); return true;
     }
@@ -148,33 +173,89 @@ export class Player {
     if (this.grounded && i.take('heal') && this.flasks > 0 && this.hp < this.maxHp) { this.healed = false; this.set('heal'); return true; }
     return false;
   }
-  private begin(n: PlayerAttackName) { this.atkName = n; this.atk = PLAYER_ATTACKS[n]; this.g.observe(this.atk.posture >= 34 ? 'heavy' : 'light'); this.set('attack'); this.hits.clear(); this.spend(this.atk.cost); this.counterT = 0; }
+  private begin(n: PlayerAttackName) { this.atkName = n; this.atk = this.weapon.attacks[n]; this.landed = this.warmed = false; this.swingId++; this.g.observe(HEAVY.includes(n) ? 'heavy' : 'light'); this.set('attack'); this.hits.clear(); this.spend(this.atk.cost); this.counterT = 0; }
 
   private attack(dt: number, w: THREE.Vector3, face: (r: number) => void, slide: (x: number, z: number) => void) {
-    const g = this.g, a = this.atk!, t = this.t;
+    const g = this.g, a = this.atk!, W = this.weapon, heavy = HEAVY.includes(this.atkName), was = this.t - dt;
+    // 蓄力：按住重擊就停在舉起的那一刻
+    if (W.charge && this.atkName === 'heavy' && was < a.wind && this.t >= a.wind && this.chargeT < W.charge.time && g.input.held('heavy')) {
+      this.t = was; this.chargeT += dt; this.rig.shiver = this.chargeT / W.charge.time * 0.6;
+      if (this.chargeT >= W.charge.time) { g.audio.play('tellGuard', 0.7); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 2, 0)), 24, 0xffe2a0, 3, 0.09, 0.4); }
+      this.rig.swing(a.swing, a.wind - 0.001, a.wind, a.active, a.recover, dt); face(5); slide(0, 0); return;
+    }
+    const t = this.t;
     this.rig.swing(a.swing, t, a.wind, a.active, a.recover, dt);
     if (t < a.wind) { face(12); if (this.grounded) slide(this.vel.x * (1 - damp(12, dt)), this.vel.z * (1 - damp(12, dt))); if (t + dt >= a.wind) g.audio.play(a.dmg > 28 ? 'heavy' : 'swing'); }
     else if (t < a.wind + a.active) {
       // 鎖定太近時少衝一點，避免穿過敵人
-      const near = g.lock ? clamp(Math.hypot(g.lock.pos.x - this.pos.x, g.lock.pos.z - this.pos.z) - g.lock.radius - 0.9, 0, a.lunge) : a.lunge;
+      const near = g.lock ? clamp(Math.hypot(g.lock.pos.x - this.pos.x, g.lock.pos.z - this.pos.z) - g.lock.radius - W.standoff, 0, a.lunge) : a.lunge;
       if (this.grounded) slide(Math.sin(this.yaw) * near / a.active, Math.cos(this.yaw) * near / a.active);
       this.rig.root.updateMatrixWorld(true); g.fx.trail(this, this.rig, this.atkName === 'counter' ? 0xffc060 : 0xe8eef5);
+      if (was < a.wind) this.release(a);
       for (const e of g.enemies) {
         if (this.hits.has(e) || !e.alive) continue;
         const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz), dy = e.pos.y - this.pos.y;
         if (d > a.range + e.radius || dy > 1.5 || dy < -2.6 - (this.grounded ? 0 : 1) || (d > e.radius + 0.7 && Math.abs(angDiff(this.yaw, Math.atan2(dx, dz))) > a.arc / 2)) continue;
         this.hits.add(e);
         const c = e.center(new THREE.Vector3(), 0.58); c.x -= (dx / (d || 1)) * e.radius; c.z -= (dz / (d || 1)) * e.radius;
-        const res = e.receive(a.dmg * this.atkMul, a.posture, this.pos.x, this.pos.z, a.knock, false, a.posture >= 34);
+        const near = W.close && d - e.radius < W.close.d ? W.close.mul : 1, k = this.power(), bell = W.special === 'mark' && !heavy;
+        if (near < 1) g.ui.hint('太近了，槳揮不開。拉開距離再打');
+        const res = this.deal(e, a.dmg * k.dmg * near, a.posture * k.posture, a.knock, heavy);
+        if (res !== 'none') this.warm();
+        if (bell && res === 'hit') this.mark(e);
         if (res === 'hit') { g.audio.play('hit'); g.fx.burst(c, 16, 0xd8502c, 4, 0.08, 0.45); g.fx.burst(c, 8, 0xffe8c0, 6, 0.05, 0.25); g.stop(a.dmg > 28 ? 0.075 : 0.045); g.cam.shake(a.dmg > 28 ? 0.2 : 0.1); }
         else if (res === 'guard') { g.stop(0.05); g.cam.shake(0.12); }
       }
     } else {
+      if (!this.landed && (this.atkName !== 'jump' || this.grounded)) { this.landed = true; this.impact(a); if (this.hits.size) this.edge = 0; }
       const u = (t - a.wind - a.active) / a.recover;
       if (this.grounded) slide(this.vel.x * (1 - damp(14, dt)), this.vel.z * (1 - damp(14, dt)));
       this.comboT = 0.5;
       if (u > 0.38 && this.grounded && this.tryActions(w)) return;
       if (u >= 1 || (u > 0.55 && (w.lengthSq() > 0 || g.input.held('guard')))) { this.set('move'); this.comboT = 0.5; }
+    }
+  }
+
+  /** 這一擊的倍率：能力、銘刻、蓄力、長劍強化、鎚子熱度 */
+  private power() {
+    const b = this.bonus, W = this.weapon, n = this.atkName, c = W.charge ? 1 + (W.charge.mul - 1) * (this.chargeT / W.charge.time) : 1, E = this.edge > 0 ? SPECIAL.riposte : null;
+    return { dmg: this.atkMul * (n === 'heavy' || n === 'counter' ? 1 + b.heavy : n === 'jump' ? 1 + b.jump : 1) * c * (E?.dmg ?? 1) * (1 + this.heat / 100 * SPECIAL.heat.dmg), posture: (1 + b.posture) * c * (E?.posture ?? 1) };
+  }
+  private deal(e: Enemy, dmg: number, posture: number, knock: number, heavy: boolean) { return e.receive(dmg, posture, this.pos.x, this.pos.z, knock, false, heavy); }
+  private mark(e: Enemy) { const M = SPECIAL.mark; if (!e.alive) return; e.marks = Math.min(M.max, e.marks + 1); e.markT = M.time; this.g.audio.play('tellGuard', 0.18 + e.marks * 0.05); }
+  private warmed = false; private swingId = 0;
+  /** 同一次揮擊打到多個敵人時，熱度只加一次 */
+  private warm() {
+    if (this.weapon.special !== 'heat' || this.warmed) return;
+    this.warmed = true; this.heatHold = SPECIAL.heat.hold; this.heat += SPECIAL.heat.perHit;
+  }
+  /** 出手瞬間：手鐘的鐘波與引爆 */
+  private release(a: PlayerAttack) {
+    const g = this.g, M = SPECIAL.mark; if (this.weapon.special !== 'mark') return;
+    if (['light1', 'light2', 'light3'].includes(this.atkName)) {
+      const o = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.6, 1.15, Math.cos(this.yaw) * 0.6)), d = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      if (g.lock && Math.abs(angDiff(this.yaw, Math.atan2(g.lock.pos.x - this.pos.x, g.lock.pos.z - this.pos.z))) < 0.5) d.copy(g.lock.center(new THREE.Vector3(), 0.55)).sub(o).normalize();
+      const k = this.power(), id = this.swingId;
+      g.hazards.chime(o, d, M.speed, M.life, (e) => { if (id === this.swingId) { if (this.hits.has(e)) return false; this.hits.add(e); } const r = this.deal(e, a.dmg * k.dmg, a.posture * k.posture, a.knock, false); if (r === 'none') return false; if (r === 'hit') { this.mark(e); g.audio.play('hit', 0.6); } return true; });
+    } else if (this.atkName === 'heavy' || this.atkName === 'counter') {
+      g.audio.play('bell', 0.6); g.fx.ring(this.pos.x, this.pos.y, this.pos.z, 4, 0xffd890, 0.45); const k = this.power();
+      for (const e of g.enemies) if (e.alive && e.marks && e.pos.distanceTo(this.pos) < M.reach) {
+        const n = e.marks, c = e.center(new THREE.Vector3(), 0.6); e.marks = 0; this.hits.add(e);
+        this.deal(e, (a.dmg * 0.5 + M.dmg * n) * k.dmg, (a.posture * 0.5 + M.posture * n) * k.posture, 1 + n, n >= 3);
+        g.fx.burst(c, 14 + n * 9, 0xffd070, 3 + n, 0.11, 0.55); g.fx.ring(e.pos.x, e.pos.y, e.pos.z, 1 + n * 0.35, 0xffd070); g.stop(0.03 + n * 0.012); g.cam.shake(0.06 * n);
+      }
+    }
+  }
+  /** 重擊落地：震波、放熱、過熱 */
+  private impact(a: PlayerAttack) {
+    const g = this.g, W = this.weapon, H = SPECIAL.heat, heavy = this.atkName === 'heavy' || this.atkName === 'jump', x = this.pos.x + Math.sin(this.yaw) * 1.6, z = this.pos.z + Math.cos(this.yaw) * 1.6, k = this.power();
+    const area = (cx: number, cz: number, r: number, dmg: number, posture: number, all: boolean) => { for (const e of [...g.enemies]) if (e.alive && (all || !this.hits.has(e)) && Math.hypot(e.pos.x - cx, e.pos.z - cz) < r + e.radius && Math.abs(e.pos.y - this.pos.y) < 1.6) { this.hits.add(e); this.deal(e, dmg, posture, 4, true); } };
+    const q = W.quake ?? (this.weaponId === 'oar' && this.atkName === 'jump' ? { r: 3, k: 0.4 } : null);
+    if (q && heavy) { const r = q.r * (0.8 + 0.4 * (W.charge ? this.chargeT / W.charge.time : 0.5)); area(x, z, r, a.dmg * q.k * k.dmg, a.posture * q.k * k.posture, false); g.fx.ring(x, this.pos.y, z, r, this.weaponId === 'oar' ? 0x7fd8e8 : 0xe0c890); g.fx.burst(new THREE.Vector3(x, this.pos.y + 0.1, z), 34, this.weaponId === 'oar' ? 0xa8e8f0 : 0x9a8c70, 4, 0.16, 0.6); g.audio.play('slam', 0.7); g.cam.shake(0.22); }
+    if (W.special === 'heat') {
+      const boom = (c: number) => { g.fx.ring(this.pos.x, this.pos.y, this.pos.z, H.r, 0xff6a20); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 70, c, 7, 0.18, 0.7); g.audio.play('slam'); g.cam.shake(0.35); };
+      if (this.atkName === 'heavy' && this.heat >= H.vent) { const p = this.heat / 100; this.heat = 0; boom(0xffa040); area(this.pos.x, this.pos.z, H.r, H.burst * p * this.atkMul * (1 + this.bonus.heavy), 34 * p * (1 + this.bonus.posture), true); }
+      else if (this.heat >= 100) { this.heat = 0; boom(0xff4020); g.ui.hint('過熱了。熱度過六成時用重擊放掉'); this.rig.flash(0xff4030, 0.2); this.hurt(this.maxHp * H.self); g.audio.play('hurt'); if (!this.dead) this.set('stagger'); }
     }
   }
 
@@ -211,11 +292,12 @@ export class Player {
     const sp = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.55, 1.2, Math.cos(a) * 0.55));
     if (this.guarding && front && !h.unblockable) {
       this.guardFlash = 0.16; this.counterT = P.counterWindow;
-      if (this.guardT < P.perfectGuard) {
+      if (this.guardT < this.weapon.guard.perfect) {
+        if (this.weapon.special === 'riposte') this.edge = SPECIAL.riposte.time;
         g.audio.play('perfect'); g.fx.burst(sp, 40, 0xffd890, 7, 0.07, 0.45); g.stop(0.09); g.slow(0.35, 0.22); g.cam.shake(0.15); this.stamina = Math.min(this.maxStamina, this.stamina + 12);
         this.posture = Math.max(0, this.posture - 15); return 'perfect';
       }
-      this.spend(h.stamina); this.addPosture(h.posture * 0.55);
+      this.spend(h.stamina * this.weapon.guard.stamina * (1 - this.bonus.guard)); if (this.weapon.guard.chip) { this.hurt(h.dmg * this.weapon.guard.chip); if (this.dead) return 'hit'; } this.addPosture(h.posture * 0.55);
       this.vel.set(-Math.sin(a) * h.knock * 0.8, this.vel.y, -Math.cos(a) * h.knock * 0.8);
       g.audio.play('block'); g.fx.burst(sp, 16, 0xffe0b0, 5, 0.05, 0.3); g.cam.shake(0.14); g.stop(0.03);
       if (this.stamina <= -10) this.breakGuard();
@@ -224,7 +306,7 @@ export class Player {
     this.hurt(h.dmg); g.audio.play('hurt'); g.cam.shake(0.32); g.stop(0.06); g.fx.burst(sp, 22, 0xc03020, 4, 0.09, 0.5); this.rig.flash(0xff4030, 0.15);
     this.vel.set(-Math.sin(a) * h.knock, this.vel.y, -Math.cos(a) * h.knock);
     // 重攻擊的霸體：扛住小怪的攻擊把劍揮完
-    const armor = this.state === 'attack' && ['heavy', 'counter'].includes(this.atkName) && this.t > P.armorFrom && this.t < this.atk!.wind + this.atk!.active && h.posture < P.armorMax && !h.unblockable;
+    const armor = this.state === 'attack' && ['heavy', 'counter'].includes(this.atkName) && this.t > P.armorFrom && this.t < this.atk!.wind + this.atk!.active && h.posture < (this.weapon.armor ?? P.armorMax) && !h.unblockable;
     if (armor && !this.dead) { this.vel.set(0, this.vel.y, 0); this.addPosture(h.posture); this.invuln = Math.max(this.invuln, 0.2); }
     else if (!this.dead) { if (this.state !== 'broken') { this.set('stagger'); this.addPosture(h.posture); } this.invuln = Math.max(this.invuln, 0.3); }
     return 'hit';

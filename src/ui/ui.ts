@@ -3,6 +3,7 @@ import './style.css';
 import { levelCost, type Action } from '../config';
 import { clamp } from '../core/math';
 import type { Game } from '../game';
+import { RUNES, RUNE_IDS, RUNE_SLOTS, SPECIAL, WEAPONS, WEAPON_IDS, equipped, inscribed, ownsRune, ownsWeapon } from '../weapons';
 
 const NAMES: Record<string, string> = { Mouse0: '左鍵', Mouse1: '中鍵', Mouse2: '右鍵', Mouse3: '側鍵（後）', Mouse4: '側鍵（前）', Space: '空白鍵', ShiftLeft: '左 Shift', ShiftRight: '右 Shift', ControlLeft: '左 Ctrl', ControlRight: '右 Ctrl', AltLeft: '左 Alt', AltRight: '右 Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
 export const keyName = (c: string) => NAMES[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '數字鍵盤 ');
@@ -12,17 +13,17 @@ const bar = (c: string, l = '') => `<div class="bar ${c}">${c === 'po' ? '' : '<
 
 export class UI {
   root = document.getElementById('ui')!;
-  private bars = el('bars', bar('hp', '生命') + bar('st', '耐力') + bar('po', '架式'));
+  private bars = el('bars', bar('hp', '生命') + bar('st', '耐力') + bar('po', '架式') + bar('heat hide', '熱度'));
   private flask = el('flask', `<svg class="ico" viewBox="0 0 46 58"><path d="M17 3h12v14c9 4 14 11 14 20 0 11-9 18-20 18S3 48 3 37c0-9 5-16 14-20z" fill="rgba(8,8,10,.7)" stroke="#d8b468" stroke-width="1.6"/><path id="fl" d="M6 36c5-3 10 3 17 0s12 1 17 0c0 9-7 16-17 16S6 45 6 36z" fill="#e8a83c"/></svg><span class="n"></span><kbd>R</kbd>`);
   private embers = el('embers'); private shown = 0;
-  private boss = el('boss hide', '<h3></h3>' + bar('hp') + bar('po'));
+  private boss = el('boss hide', '<h3></h3>' + bar('hp') + bar('po') + '<div class="mk"></div>');
   private sub = el('sub hide'); private prompt = el('prompt hide'); private toasts = el('toast'); private banner = el('banner'); private fadeEl = el('fade'); private vig = el('vig');
   private lockEl = el('lock hide'); private crit = el('crit hide'); private peril = el('peril hide'); private look = el('look hide', '點一下畫面，用滑鼠控制視角'); private foes: HTMLElement[] = [];
   private hud = el('hud'); private over?: HTMLElement; private subQ: [string, number][] = []; private subT = 0; private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private hurt = 0; private lastHp = 0;
 
   constructor(private g: Game) {
     this.hud.append(this.vig, this.bars, this.flask, this.embers, this.lockEl, this.crit, this.peril, this.look, this.boss, this.sub, this.prompt, this.toasts);
-    for (let i = 0; i < 8; i++) { const f = el('foe hide', bar('hp') + bar('po')); this.foes.push(f); this.hud.append(f); }
+    for (let i = 0; i < 8; i++) { const f = el('foe hide', bar('hp') + bar('po') + '<div class="mk"></div>'); this.foes.push(f); this.hud.append(f); }
     this.root.append(this.hud, this.banner, this.fadeEl);
     this.prompt.addEventListener('pointerdown', (e) => { e.stopPropagation(); g.input.press('interact'); g.input.release('interact'); });
     // 選單可用方向鍵或 W／S 移動，Enter 確認
@@ -39,24 +40,27 @@ export class UI {
   private set(p: HTMLElement, sel: string, k: number) { const s = `scaleX(${clamp(k, 0, 1)})`; p.querySelectorAll<HTMLElement>(`${sel} i, ${sel} b`).forEach((e) => { if (e.style.transform !== s) e.style.transform = s; }); }
   private project(o: THREE.Vector3): [number, number] | null { this.v.copy(o).project(this.g.cam.cam); return this.v.z > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1 ? null : [(this.v.x * 0.5 + 0.5) * innerWidth, (-this.v.y * 0.5 + 0.5) * innerHeight]; }
 
+  /** 鐘印層數 */
+  private marks(p: HTMLElement, n: number) { const e = p.querySelector('.mk')!, t = '◆'.repeat(n); if (e.textContent !== t) e.textContent = t; }
   update(dt: number) {
     const g = this.g, p = g.player;
     const w = this.bars.children as HTMLCollectionOf<HTMLElement>;
     w[0].style.width = `${p.maxHp * 2.1}px`; w[1].style.width = `${p.maxStamina * 2.1}px`; w[2].style.width = '210px';
     this.set(this.bars, '.hp', p.hp / p.maxHp); this.set(this.bars, '.st', p.stamina / p.maxStamina); this.set(this.bars, '.po', p.posture / 100); w[2].classList.toggle('hot', p.posture > 70);
+    const forge = p.weapon.special === 'heat'; w[3].classList.toggle('hide', !forge); if (forge) { w[3].style.width = '210px'; this.set(this.bars, '.heat', p.heat / 100); w[3].classList.toggle('hot', p.heat >= SPECIAL.heat.vent); }
     this.flask.querySelector('.n')!.textContent = String(p.flasks); (this.flask.querySelector('#fl') as SVGElement).style.opacity = p.flasks ? '1' : '.12';
     const hk = keyName(p && g.input.keys.heal[0] ? g.input.keys.heal[0] : '?'), kb = this.flask.querySelector('kbd')!; if (kb.textContent !== hk) kb.textContent = hk;
     this.look.classList.toggle('hide', g.mode !== 'play' || g.noLock || !!document.pointerLockElement);
     this.shown += (g.save.embers - this.shown) * Math.min(1, dt * 8); if (Math.abs(this.shown - g.save.embers) < 1) this.shown = g.save.embers; this.embers.textContent = String(Math.round(this.shown));
     if (p.hp < this.lastHp - 1) this.hurt = 1; this.lastHp = p.hp; this.hurt = Math.max(0, this.hurt - dt * 1.8); this.vig.style.opacity = String(Math.max(this.hurt * 0.6, p.hp < p.maxHp * 0.25 && !p.dead ? 0.35 : 0));
     const b = g.boss, bo = !!b && b.awake; this.boss.classList.toggle('hide', !bo);
-    if (bo) { this.boss.querySelector('h3')!.textContent = b!.def.boss!.title; this.set(this.boss, '.hp', b!.hp / b!.def.hp); this.set(this.boss, '.po', b!.posture / b!.def.posture); }
+    if (bo) { this.boss.querySelector('h3')!.textContent = b!.def.boss!.title; this.set(this.boss, '.hp', b!.hp / b!.def.hp); this.set(this.boss, '.po', b!.posture / b!.def.posture); this.marks(this.boss, b!.marks); }
     const L = g.lock, lp = L && this.project(L.center(new THREE.Vector3())); this.lockEl.classList.toggle('hide', !lp || L!.state === 'broken'); if (lp) this.lockEl.style.translate = `${lp[0]}px ${lp[1]}px`;
     const br = g.nearestBroken(p.pos, 6), bp = br && this.project(br.center(new THREE.Vector3(), 0.55)); this.crit.classList.toggle('hide', !bp); if (bp) this.crit.style.translate = `${bp[0]}px ${bp[1]}px`;
     const wk = g.settings.hints && b?.alive ? g.hazards.warning ?? b.warning : null, wp = wk && wk !== 'guard' ? this.project(this.v2.set(p.pos.x, p.pos.y + 2.25, p.pos.z)) : null;
     this.peril.classList.toggle('hide', !wp); if (wp) { this.peril.textContent = wk === 'jump' ? '跳' : wk === 'wait' ? '停' : '避'; this.peril.dataset.k = wk!; this.peril.style.translate = `${wp[0]}px ${wp[1]}px`; }
     let n = 0;
-    for (const e of g.enemies) { if (n >= this.foes.length || e.isBoss || !e.alive || (e.showBar <= 0 && e !== L)) continue; const q = this.project(e.center(new THREE.Vector3(), 1.16)); if (!q) continue; const f = this.foes[n++]; f.classList.remove('hide'); f.style.translate = `${q[0]}px ${q[1]}px`; this.set(f, '.hp', e.hp / e.def.hp); this.set(f, '.po', e.posture / e.def.posture); }
+    for (const e of g.enemies) { if (n >= this.foes.length || e.isBoss || !e.alive || (e.showBar <= 0 && e !== L)) continue; const q = this.project(e.center(new THREE.Vector3(), 1.16)); if (!q) continue; const f = this.foes[n++]; f.classList.remove('hide'); f.style.translate = `${q[0]}px ${q[1]}px`; this.set(f, '.hp', e.hp / e.def.hp); this.set(f, '.po', e.posture / e.def.posture); this.marks(f, e.marks); }
     for (; n < this.foes.length; n++) this.foes[n].classList.add('hide');
     if ((this.subT -= dt) <= 0) { const s = this.subQ.shift(); if (s) { this.sub.textContent = s[0]; this.subT = s[1]; this.sub.classList.remove('hide'); } else this.sub.classList.add('hide'); }
   }
@@ -102,10 +106,22 @@ export class UI {
   bonfire(rested = false) {
     const g = this.g, s = g.save, cost = levelCost(s.lv), can = s.embers >= cost;
     const r = (k: 'vig' | 'end' | 'str', t: string, d: string) => `<div class="row"><span>${t} ${s[k]}<small>${d}</small></span><button data-a="${k}" ${can ? '' : 'disabled'}>提升</button></div>`;
-    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button></div></div>`);
+    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>${g.player.weapon.name}<small>${this.engraved()}</small></span><button data-a="arms">武器與銘刻</button></div><div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button></div></div>`);
     for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.bonfire(rested); this.over?.querySelector<HTMLElement>(`[data-a="${k}"]:not(:disabled)`)?.focus(); });
-    this.on(n, 'rest', () => g.restAtBonfire()); this.on(n, 'ok', () => g.resume()); this.open(n, () => g.resume());
+    this.on(n, 'arms', () => this.arms(() => { this.bonfire(rested); this.over?.querySelector<HTMLElement>('[data-a=arms]')?.focus(); })); this.on(n, 'rest', () => g.restAtBonfire()); this.on(n, 'ok', () => g.resume()); this.open(n, () => g.resume());
     if (rested) n.querySelector<HTMLElement>('[data-a=ok]')?.focus();
+  }
+  private engraved() { const s = this.g.save, l = inscribed(s, equipped(s)); return l.length ? `銘刻：${l.map((r) => RUNES[r].ch).join('、')}` : '尚未銘刻'; }
+  /** 武器與銘刻：左邊選武器就是裝備，右邊點符文刻上或抹去。每把武器各記各的 */
+  private arms(back: () => void) {
+    const g = this.g, s = g.save, id = equipped(s), W = WEAPONS[id], on = inscribed(s, id), have = RUNE_IDS.filter((r) => ownsRune(s, r));
+    const list = WEAPON_IDS.map((w) => ownsWeapon(s, w) ? `<button data-w="${w}" ${w === id ? 'class="sel"' : ''}>${WEAPONS[w].name}<small>${w === id ? '裝備中' : inscribed(s, w).map((r) => RUNES[r].ch).join('、') || '　'}</small></button>` : `<button disabled>未取得<small>擊敗${WEAPONS[w].bossName}</small></button>`).join('');
+    const runes = have.map((r) => `<button data-r="${r}" class="${on.includes(r) ? 'sel' : ''}" ${!on.includes(r) && on.length >= RUNE_SLOTS ? 'disabled' : ''}><b>${RUNES[r].ch}</b>${RUNES[r].text}</button>`).join('');
+    const n = el('panel', `<div class="card wide"><h2>武器與銘刻</h2><div class="arms"><div class="list">${list}</div><div class="info"><h3>${W.name}</h3><p>${W.desc}</p><dl><dt>特長</dt><dd>${W.trait}</dd><dt>弱點</dt><dd>${W.weak}</dd></dl><h3>銘刻 ${on.length}／${RUNE_SLOTS}</h3>${have.length ? `<div class="runes">${runes}</div>` : '<p>還沒有符文。在各關找發青光的火焰。</p>'}</div></div><div class="acts"><button data-a="back">返回</button></div></div>`);
+    const again = (sel: string) => { this.arms(back); this.over?.querySelector<HTMLElement>(sel)?.focus(); };
+    n.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => b.addEventListener('click', () => { const w = b.dataset.w as typeof id; if (w !== id) g.equip(w); again(`[data-w=${w}]`); }));
+    n.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { const r = b.dataset.r as (typeof have)[number]; g.inscribe(id, r); again(`[data-r=${r}]`); }));
+    this.on(n, 'back', back); this.open(n, back);
   }
   /** 按鍵設定：點一格再按想要的鍵。同一個鍵只會屬於一個動作 */
   private bindings(back: () => void) {

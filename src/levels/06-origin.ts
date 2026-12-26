@@ -61,6 +61,7 @@ export const origin: LevelDef = {
     b.enemy('chime', 33.6, 23.4, 0); b.enemy('echo', 32, 26, -1.6); b.enemy('echo', 28.6, 24.6, -1.6);
     b.enemy('faceless', 44, 45, -1.6); b.enemy('faceless', 52, 41, -1.4); b.enemy('chime', 53, 22.6, 0); b.enemy('echo', 50.6, 25, 0); b.enemy('echo', 54.6, 27, -0.6);
 
+    b.rune('r-life', 5.2, 21.4); b.rune('r-end', 51, 48.4);
     b.item('o-stone', 'stone', 54.8, 21.4); b.item('o-emb', 'embers', 5.4, 48.6, 700); b.item('o-emb2', 'embers', 11.6, 21.2, 600); b.item('o-emb3', 'embers', 54.6, 48.8, 600);
     b.note(32.8, 59.6, '灰裡的字', '「請問，有人看見我的名字嗎？\n我記得它很短。\n我母親叫起來很好聽。」');
     b.note(38.6, 39.6, '一片記憶', '一個孩子站在鐘樓底下，仰著頭。\n有人從上面探出來，對他笑，喊了他一聲。\n\n聲音的部分，已經不見了。');

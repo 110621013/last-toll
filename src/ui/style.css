@@ -106,3 +106,16 @@ body[data-art=ink] .sub, body[data-art=sketch] .sub { background: radial-gradien
 body[data-art=sketch] .banner h2, body[data-art=ink] .banner h2 { text-shadow: 0 0 6px #000, 0 2px 26px #000; }
 body[data-art=sketch] .bars { background: rgba(10,10,14,.5); padding: 9px 58px 9px 12px; margin: -9px 0 0 -12px; }
 body[data-art=sketch] .embers { background: rgba(10,10,14,.55); padding-right: 12px; } body[data-art=sketch] .flask { background: rgba(10,10,14,.5); padding: 6px 12px; margin: 0 0 -6px -12px; }
+
+/* ── 武器 ── */
+.heat { height: 7px; } .heat i { background: linear-gradient(90deg, #8a2a12, #ff7a2a); } .heat.hot { box-shadow: 0 0 10px #ff6a20; }
+.mk { color: #ffd070; font-size: 13px; line-height: 1; margin-top: 4px; letter-spacing: 3px; text-shadow: 0 0 6px #000, 0 0 3px #000; min-height: 13px; }
+.arms { display: grid; grid-template-columns: 170px 1fr; gap: 28px; }
+.arms .list { display: grid; gap: 7px; align-content: start; }
+.arms .list button { text-align: left; padding: 8px 14px; } .arms small { display: block; font-size: 13px; color: var(--dim); }
+.arms .sel { border-color: var(--gold); background: rgba(216,180,104,.16); }
+.arms h3 { font-weight: 500; font-size: 19px; margin-bottom: 6px; } .arms p { font-size: 15px; line-height: 1.7; color: var(--dim); }
+.arms dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 20px; font-size: 15px; line-height: 1.65; } .arms dt { color: var(--gold); } .arms dd { margin: 0; }
+.runes { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; } .runes button { text-align: left; padding: 7px 12px; font-size: 14px; } .runes b { color: #7fe8d0; font-size: 17px; font-weight: 500; margin-right: 9px; }
+.is-touch .arms { grid-template-columns: 132px 1fr; gap: 16px; } .is-touch .arms .list button { padding: 5px 10px; font-size: 14px; }
+@media (max-width: 700px) { .runes { grid-template-columns: 1fr; } }

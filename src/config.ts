@@ -14,7 +14,7 @@ export const PLAYER = {
   /** 小怪被打斷後，這段時間內不會再被打斷（秒）。避免無限連到死 */
   poiseHeavy: 3.2, poiseLight: 1.6, lightCuts: 2,
 };
-export interface PlayerAttack { swing: 'slashR' | 'slashL' | 'overhead' | 'thrust'; wind: number; active: number; recover: number; dmg: number; posture: number; cost: number; range: number; arc: number; lunge: number; knock: number }
+export interface PlayerAttack { swing: 'slashR' | 'slashL' | 'overhead' | 'thrust' | 'slam' | 'sweep' | 'scoop' | 'row' | 'bash' | 'cast'; wind: number; active: number; recover: number; dmg: number; posture: number; cost: number; range: number; arc: number; lunge: number; knock: number }
 export const PLAYER_ATTACKS = {
   light1: { swing: 'slashR', wind: 0.17, active: 0.13, recover: 0.36, dmg: 20, posture: 15, cost: 13, range: 2.35, arc: 2.5, lunge: 0.7, knock: 1.6 },
   light2: { swing: 'slashL', wind: 0.15, active: 0.13, recover: 0.36, dmg: 21, posture: 15, cost: 13, range: 2.35, arc: 2.5, lunge: 0.7, knock: 1.6 },

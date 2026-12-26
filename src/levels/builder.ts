@@ -1,12 +1,13 @@
 import type { ArtStyle } from '../style';
 import { CELL, Grid } from '../world/grid';
+import type { RuneId } from '../weapons';
 
 export type EnemyType = 'husk' | 'spear' | 'archer' | 'knight' | 'acolyte' | 'gravedigger' | 'severin' | 'elaine' | 'drowned' | 'crab' | 'jelly' | 'smith' | 'slag' | 'slaglet' | 'pourer' | 'echo' | 'faceless' | 'chime' | 'moren' | 'helga' | 'nameless';
 export type PropType = 'grave' | 'pillar' | 'stump' | 'tree' | 'rock' | 'crate' | 'banner' | 'candle' | 'statue' | 'arch' | 'pew' | 'boat' | 'post' | 'anvil' | 'crucible' | 'bellshard' | 'lantern' | 'willow' | 'gear' | 'pipe' | 'door' | 'stair' | 'chair';
 export interface Spawn { type: EnemyType; x: number; z: number; yaw: number }
 export interface Prop { type: PropType; x: number; z: number; y: number; rot: number; s: number }
 export interface Gate { id: string; x: number; z: number; w: number; d: number; lx: number; lz: number }
-export type ItemKind = 'shard' | 'stone' | 'embers';
+export type ItemKind = 'shard' | 'stone' | 'embers' | 'rune';
 export interface Item { id: string; kind: ItemKind; x: number; z: number; amount: number }
 export interface Note { x: number; z: number; title: string; text: string }
 export interface Rect { x: number; z: number; w: number; d: number }
@@ -97,5 +98,6 @@ export class LevelBuilder {
     this.gates.push({ id, x, z, w, d, lx: lx * CELL, lz: lz * CELL });
   }
   item(id: string, kind: ItemKind, x: number, z: number, amount = 1) { this.items.push({ id, kind, x: x * CELL, z: z * CELL, amount }); }
+  rune(id: RuneId, x: number, z: number) { this.item(id, 'rune', x, z); }
   note(x: number, z: number, title: string, text: string) { this.notes.push({ x: x * CELL, z: z * CELL, title, text }); }
 }

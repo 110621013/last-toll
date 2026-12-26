@@ -13,6 +13,7 @@ export class Fx {
   private v = new Float32Array(N * 3); private life = new Float32Array(N); private max = new Float32Array(N); private up = new Float32Array(N); private base = new Float32Array(N);
   private i = 0; private g = new THREE.BufferGeometry(); private col = new THREE.Color();
   private trails = new Map<object, Trail>();
+  private rings: { m: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t: number; r: number; max: number }[] = [];
   readonly points: THREE.Points;
   constructor(private scene: THREE.Scene) {
     this.g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); this.g.setAttribute('color', new THREE.BufferAttribute(this.c, 3)); this.g.setAttribute('size', new THREE.BufferAttribute(this.s, 1)); this.g.setAttribute('alpha', new THREE.BufferAttribute(this.a, 1));
@@ -48,7 +49,14 @@ export class Fx {
     t.idle = 0; t.mesh.visible = true; const m = t.mesh.material as THREE.ShaderMaterial; m.uniforms.o.value = 1; (m.uniforms.c.value as THREE.Color).set(color);
     t.mesh.geometry.attributes.position.needsUpdate = true;
   }
+  /** 往外擴散的圓環，純粹是效果，沒有判定 */
+  ring(x: number, y: number, z: number, r: number, color: number, sec = 0.35) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), signal(new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+    m.position.set(x, y + 0.12, z); this.scene.add(m); this.rings.push({ m, t: 0, r, max: sec });
+  }
+  private endRing(q: { m: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> }) { q.m.removeFromParent(); q.m.geometry.dispose(); q.m.material.dispose(); }
   update(dt: number) {
+    this.rings = this.rings.filter((q) => { q.t += dt; const u = Math.min(1, q.t / q.max); q.m.scale.setScalar(Math.max(0.05, q.r * (1 - (1 - u) ** 2))); q.m.material.opacity = (1 - u) * 0.85; if (u < 1) return true; this.endRing(q); return false; });
     for (let i = 0; i < N; i++) {
       if (this.life[i] <= 0) { this.a[i] = 0; continue; }
       this.life[i] -= dt; const j = i * 3; this.v[j + 1] -= (this.up[i] > 0 ? 0 : 9) * dt;
@@ -59,5 +67,5 @@ export class Fx {
     for (const k of ['position', 'color', 'size', 'alpha']) this.g.attributes[k].needsUpdate = true;
     for (const t of this.trails.values()) { t.idle += dt; if (t.idle > 0.001) { const m = t.mesh.material as THREE.ShaderMaterial; m.uniforms.o.value = Math.max(0, 1 - t.idle / 0.16); if (t.idle > 0.16) t.mesh.visible = false; } }
   }
-  clear() { this.life.fill(0); for (const t of this.trails.values()) { t.mesh.removeFromParent(); t.mesh.geometry.dispose(); } this.trails.clear(); }
+  clear() { this.life.fill(0); for (const t of this.trails.values()) { t.mesh.removeFromParent(); t.mesh.geometry.dispose(); } this.trails.clear(); this.rings.forEach((q) => this.endRing(q)); this.rings = []; }
 }
