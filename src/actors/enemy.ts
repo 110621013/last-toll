@@ -32,7 +32,7 @@ export class Enemy {
   private stepT = 0; private moveSpeed = 0; private fwd = 1; private side = 0; private spin = 0; private lost = 0;
 
   constructor(private g: Game, readonly spawn: Spawn) {
-    this.def = ENEMIES[spawn.type]; const own = g.fps && FPS_MOVES[spawn.type]; if (own) this.def = { ...this.def, attacks: own }; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
+    this.def = ENEMIES[spawn.type]; const own = g.fps && FPS_MOVES[spawn.type]; if (own) this.def = { ...this.def, attacks: own }; if (spawn.buried) this.def = { ...this.def, special: 'ambush', aggro: 4.4 }; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
     this.pos.set(spawn.x, g.world.grid.heightAt(spawn.x, spawn.z), spawn.z);
     this.home = this.pos.clone(); this.yaw = this.homeYaw = spawn.yaw;
     this.hp = this.def.hp; this.radius = this.def.body ? { crab: 0.85, jelly: 0.45, slag: 0.6, pourer: 0.8, chime: 0.6 }[this.def.body] * (this.def.bodyScale ?? 1) : 0.4 * this.def.look.scale * Math.max(1, this.def.look.bulk);
@@ -59,7 +59,7 @@ export class Enemy {
   wake() {
     if (!['idle', 'return', 'dormant'].includes(this.state)) return;
     const ambush = this.def.special === 'ambush' && this.hidden; this.set(this.isBoss || ambush ? 'roar' : 'chase');
-    if (ambush) { this.sink = this.rig.height * 0.86; this.g.audio.play('slam', 0.4); this.g.fx.burst(this.pos, 34, 0xa8e0e0, 4, 0.14, 0.6, 1.5); }
+    if (ambush) { this.sink = this.rig.height * 0.86; this.g.audio.play('slam', 0.4); this.g.fx.burst(this.pos, 34, this.spawn.buried ? 0x8a7a58 : 0xa8e0e0, 4, 0.14, 0.6, 1.5); }
   }
 
   // ───── 特殊行為 ─────
@@ -133,7 +133,7 @@ export class Enemy {
     switch (this.state) {
       case 'dormant': this.rig.pose(this.g.save.level === 0 ? POSES.rest : {}, dt, 5); break;
       case 'idle': {
-        if (this.def.special === 'ambush' && this.hidden) { this.sink = this.rig.height * 0.86; if (Math.random() < dt * 2.2) g.fx.burst(this.pos, 2, 0xc8f0f0, 0.5, 0.12, 0.7, 0.5); }
+        if (this.def.special === 'ambush' && this.hidden) { this.sink = this.rig.height * 0.86; if (Math.random() < dt * 2.2) g.fx.burst(this.pos, 2, this.spawn.buried ? 0x9a8a68 : 0xc8f0f0, 0.5, 0.12, 0.7, 0.5); }
         this.rig.pose({ spine: [0.3, 0, 0], head: [0.25, Math.sin(this.t * 0.6) * 0.4, 0], shR: [0, 0, -0.12], elR: [-0.2, 0, 0], ...(this.def.look.shield ? {} : { shL: [0, 0, 0.12], elL: [-0.2, 0, 0] }) }, dt, 4);
         const seen = Math.abs(angDiff(this.yaw, this.angP())) < 1.25 || d < 3.4 || (p.sprinting && d < 7) || !!this.def.body || this.hidden;
         if (!p.dead && d < this.def.aggro * (g.fps ? g.fps.mod.sight : 1) && dy < 5 && seen && g.world.grid.sight(this.pos.x, this.pos.y + 1.6, this.pos.z, p.pos.x, p.pos.y + 1.4, p.pos.z)) {
@@ -175,6 +175,8 @@ export class Enemy {
     this.sync(dt);
   }
 
+  /** 離玩家很遠又沒在追人：不更新也不畫，地圖拉長後才不會變慢 */
+  get asleep() { return !this.isBoss && !this.awake && this.state !== 'dead' && Math.abs(this.g.player.pos.z - this.pos.z) + Math.abs(this.g.player.pos.x - this.pos.x) > 80; }
   private sync(_dt: number) { this.rig.root.position.copy(this.pos); this.rig.root.position.y -= this.sink; this.rig.root.rotation.y = this.yaw + this.spin; }
 
   private walk(dir: number, speed: number, dt: number, face: number = dir) {

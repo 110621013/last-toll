@@ -17,7 +17,7 @@ export const town: LevelDef = {
   id: 'town', name: '溺鐘鎮', sub: '午夜。等船的人忘了自己已經死了',
   intro: ['大鐘沒有聲音，代價卻照樣收走了。', '你忘了老師的名字。只記得塔頂有一個人，手很冷。', '鐘舌沉在塔下的湖裡。湖邊的鎮，七年前就淹了。'],
   outro: ['墨倫的船槳漂走了。水面第一次平靜下來。', '「她付了船錢，要我把鐘舌沉到最深的地方。」', '「可是當年鑄它的人來過，又把它撈走了。她說，那東西不能丟。」'],
-  w: 56, h: 60, wallTop: 6.5, wallMat: 'slate', rough: 0, root: 46.2, exitText: '敲響渡口的鐘，登船',
+  w: 56, h: 178, core: 60, wallTop: 6.5, wallMat: 'slate', rough: 0, root: 46.2, exitText: '敲響渡口的鐘，登船',
   theme: {
     fade: 0.68, trim: 'roof',
     skyTop: 0x0e1a26, skyLow: 0x5f7f86, sun: 0xd8ecf0, sunPower: 3.3, sunDir: [-0.6, 0.6, 0.35],
@@ -49,8 +49,6 @@ export const town: LevelDef = {
     b.ramp(48, 22, 3, 6, 'z', 2.5, 0, 'plank');
     b.floor(44, 14, 8, 8, 2.5, 'plank');          // 倉庫二樓
 
-    b.spawn = { x: 28 * CELL, z: 56.5 * CELL, yaw: Math.PI };
-    b.bonfire = { x: 28 * CELL, z: 54.5 * CELL };
     b.gate('t1', 26, 27, 4, 1, 25, 24.8);
     b.bossDoor = { x: 26, z: 15, w: 4, d: 3 };
     b.arena = { x: 16, z: 2, w: 24, d: 13 };
@@ -79,5 +77,39 @@ export const town: LevelDef = {
     [[46, 15], [45, 20.6], [51, 20], [14.8, 36.8], [40.8, 34.8], [12.8, 22.6]].forEach(([x, z], i) => b.prop('crate', x, z, i, 0.95));
     b.prop('statue', 34.5, 37.8, -0.5, 1.1); b.prop('arch', 28, 27.5, 0, 1); b.prop('arch', 28, 40, 0, 1.2);
     [[24.6, 52.6], [31.4, 52.6], [25.4, 28.6], [30.6, 28.6], [25.6, 18.6], [30.6, 18.6], [15.4, 31], [38.6, 31.4 + 0.8], [16.7, 2.7], [39.3, 2.7], [16.7, 14.3], [39.3, 14.3], [47.6, 28.6]].forEach(([x, z]) => b.torch(x, z));
+    // ───── 新區域二：沉街。潮水每隔一陣就漫上來 ─────
+    b.oz = 58; b.camp(28, 55.5);
+    b.floor(22, 46, 12, 14, 0, 'paving'); b.floor(34, 48, 10, 4, 0, 'plank'); b.floor(44, 24, 8, 28, 0, 'plank');   // 東堤
+    b.floor(14, 27, 30, 6, -0.4, 'shallow'); b.floor(6, 9, 8, 24, -0.4, 'shallow'); b.floor(14, 7, 6, 5, -0.4, 'shallow'); // 沉街
+    b.floor(20, 5, 16, 9, 0, 'paving'); b.floor(26, 0, 4, 5, 0, 'paving');
+    b.floor(36, 27, 4, 2, 0, 'plank'); b.floor(28, 31, 4, 2, 0, 'plank'); b.floor(20, 27, 4, 2, 0, 'plank'); b.floor(6, 28, 3, 4, 0, 'plank'); b.floor(11, 20, 3, 3, 0, 'plank'); b.floor(6, 13, 3, 3, 0, 'plank');  // 門廊
+    b.floor(26, 33, 4, 13, 0, 'paving'); b.gate('t2', 26, 38, 4, 1, 27, 35);
+    b.floor(38, 10, 12, 8, 0, 'plank'); b.floor(36, 11, 2, 3, 0, 'plank'); b.pit(42, 13, 4, 3);
+    b.trap('tide', 14, 27, 30, 6, 0); b.trap('tide', 6, 9, 8, 24, 0.12); b.trap('tide', 14, 7, 6, 5, 0.2);
+    b.enemy('drowned', 38, 31, 0); b.enemy('drowned', 25, 29.6, 0); b.enemy('drowned', 17, 31, 0); b.enemy('drowned', 10, 25, 0); b.enemy('drowned', 9, 18, 0); b.enemy('drowned', 12, 11, 0);
+    b.enemy('crab', 48, 36, 0); b.enemy('jelly', 47, 44, 0); b.enemy('jelly', 46, 29, 0); b.enemy('spear', 39, 50, 1.4); b.enemy('jelly', 33, 30, 0); b.enemy('crab', 28, 9, -1.4); b.enemy('jelly', 23, 7, 0); b.enemy('archer', 34, 12, -1); b.enemy('knight', 47, 12, -1.4); b.enemy('jelly', 12, 29, 0);
+    b.item('t2-emb', 'embers', 50.6, 25.4, 320); b.item('t2-emb2', 'embers', 48.6, 16.6, 360); b.item('t2-emb3', 'embers', 7.2, 10.2, 300);
+    b.note(32.6, 57.6, '潮汐表', '「漲潮前，水面先動。\n門廊比街面高一階，站上去就濕不了腳。」\n\n最後一行被塗掉，改成：\n「站上去也沒有用。」');
+    b.note(21.4, 12.6, '裁縫的門牌', '水漲到膝蓋，我還在縫。\n水漲到腰，我把針舉高。\n客人說不急。\n\n七年了，客人還坐在店裡。');
+    [[23, 47], [33, 47], [45, 25], [51, 39], [7, 27], [21, 6], [35, 6]].forEach(([x, z], i) => b.prop(i % 3 === 2 ? 'stump' : 'pillar', x, z, i)); [[40, 31.6], [13, 14], [49, 48], [22, 31.4]].forEach(([x, z], i) => b.prop('boat', x, z, i * 1.4));
+    [[24, 53], [32.6, 50], [45, 33], [51, 30], [43, 28], [31, 28], [15, 28], [13, 24], [7, 17.6], [19, 8], [30, 13], [39, 17], [38.6, 48.6]].forEach(([x, z], i) => b.prop('lantern', x, z, i % 2 ? Math.PI : 0)); [[23.2, 58.6], [32.4, 55], [22, 12.4]].forEach(([x, z], i) => b.prop('willow', x, z, i * 2, 1.1)); [[50.6, 51], [45, 40], [41, 17], [49, 11]].forEach(([x, z], i) => b.prop('crate', x, z, i, 0.95));
+    b.prop('arch', 28, 46.4, 0, 1); b.prop('arch', 28, 5, 0, 1); b.torch(22.6, 50); b.torch(33.4, 46.6); b.torch(44.6, 47.4); b.torch(44.6, 26.4); b.torch(25.4, 27.6); b.torch(9.4, 27.4); b.torch(20.6, 8.4); b.torch(25.4, 5.6); b.torch(30.6, 5.6);
+    // ───── 新區域一：蘆葦渡 ─────
+    b.oz = 118; b.start(28, 56.6);
+    b.floor(24, 50, 8, 9, 0, 'paving'); b.floor(26, 44, 4, 6, 0, 'plank'); b.floor(9, 33, 38, 11, -0.4, 'shallow');
+    b.floor(26, 40, 4, 4, 0, 'plank'); b.floor(15, 36, 5, 4, 0, 'plank'); b.floor(37, 35, 5, 4, 0, 'plank'); b.floor(9, 40, 3, 4, 0, 'plank');
+    b.ramp(10, 27, 3, 6, 'z', 2.5, -0.4, 'plank'); b.floor(8, 15, 10, 12, 2.5, 'plank'); b.floor(18, 19, 13, 2, 2.5, 'plank'); b.floor(31, 14, 11, 10, 2.5, 'plank');
+    b.ramp(34, 8, 4, 6, 'z', 0, 2.5, 'plank'); b.floor(20, 4, 20, 4, 0, 'paving'); b.floor(26, 0, 4, 4, 0, 'paving');
+    b.ramp(36, 24, 3, 9, 'z', 2.5, -0.4, 'plank'); b.gate('t3', 36, 25, 3, 1, 37.5, 22.6);
+    b.trap('tide', 9, 33, 38, 11, 0.4);
+    b.enemy('drowned', 27, 37, 0); b.enemy('drowned', 34, 41, 0); b.enemy('drowned', 22, 41.6, 0); b.enemy('drowned', 13, 36, 0); b.enemy('drowned', 43, 41, 0); b.enemy('jelly', 31, 35, 0); b.enemy('crab', 18, 34.4, 0.4); b.enemy('jelly', 45, 36, 0);
+    b.enemy('spear', 14, 24, 0); b.enemy('archer', 9.4, 16.6, 0.8); b.enemy('jelly', 16, 18, 0); b.enemy('knight', 34, 20, -1.5); b.enemy('jelly', 40, 16, 0); b.enemy('crab', 28, 6, 1.4); b.enemy('husk', 22.6, 5, 1.4);
+    b.item('t3-emb', 'embers', 45.6, 34.4, 260); b.item('t3-emb2', 'embers', 9.4, 25.6, 280); b.item('t3-emb3', 'embers', 40.8, 22.8, 300);
+    b.note(30.8, 52.6, '渡口的規矩', '「水漲時上木板，水退時再走。\n別跟水搶路。」\n\n旁邊有人加了一句：\n「也別跟水裡的人說話。」');
+    b.note(17, 25.6, '屋頂上的便當盒', '裡面有兩人份的飯，早就硬了。\n蓋子上寫：\n「船來了叫我。我睡一下。」');
+    [[14, 35], [43.6, 38.6], [30, 42.6]].forEach(([x, z], i) => b.prop('boat', x, z, i * 1.7 + 0.5)); [[25, 51], [31, 57.6], [27, 49], [16, 37], [41, 36], [10, 41], [17, 16], [32, 23], [41, 15], [21, 7.4], [39, 5]].forEach(([x, z], i) => b.prop('lantern', x, z, i % 2 ? Math.PI : 0));
+    [[25, 58], [11, 34.4], [45.6, 42.6], [38.4, 7.2]].forEach(([x, z], i) => b.prop('willow', x, z, i * 2, 1.1)); [[9, 21], [17, 22.6], [32, 15], [41, 20], [24, 34], [34.6, 36.4]].forEach(([x, z], i) => b.prop(i < 4 ? 'crate' : 'post', x, z, i, 0.95));
+    b.prop('arch', 28, 50, 0, 1); b.torch(24.6, 54); b.torch(31.4, 50.6); b.torch(26.4, 40.6); b.torch(13.6, 26.4); b.torch(31.6, 18.4); b.torch(38.6, 14.6); b.torch(25.4, 4.6); b.torch(30.6, 4.6);
+    b.oz = 0; b.camp(28, 54.5);
   },
 };

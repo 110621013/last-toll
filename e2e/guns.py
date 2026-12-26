@@ -8,7 +8,7 @@ def f(pg):
     ev = pg.evaluate; grab = lambda: Image.open(io.BytesIO(pg.screenshot())).convert('RGB'); draw = "()=>{game.renderer.shadowMap.needsUpdate=true;game.render()}"
     pg.goto(URL + '?debug'); ev(SETUP); pg.click('[data-a=new]'); ok('一般模式沒有寶箱', ev("game.world.chests.size") == 0 and ev("game.save.chests") is None)
     pg.goto(URL + '?debug&fps'); ev(SETUP); pg.click('[data-a=new]'); ev("adv(1)")
-    ok('一開始只有兩把', ev("()=>{game.fps.next();game.fps.next();return game.fps.id}") in ('ak', 'm4'), ev("Object.values(game.save.chests).join()")); pg.keyboard.press('Digit7'); ok('沒有的槍選不到', ev("game.fps.id") in ('ak', 'm4'))
+    ok('一開始只有兩把', ev("()=>{game.fps.next();game.fps.next();return game.fps.id}") in ('ak', 'm4'), ev("Object.values(game.save.chests).join()")); a = ev("game.fps.id"); pg.keyboard.press('Digit2'); pg.keyboard.press('Digit1'); pg.keyboard.press('KeyQ'); ev('adv(.1)'); ok('路上按鍵不能換槍', ev('game.fps.id') == a)
     # 逐關開箱：真的走到箱子前按互動
     S = []
     for lv in range(6):
@@ -16,14 +16,14 @@ def f(pg):
         for k in range(ev("game.world.b.chests.length")):
             r = ev("""(k)=>{const g=game,c=g.world.b.chests[k],P=g.player;const x=c.x+Math.sin(c.yaw)*1.7,z=c.z+Math.cos(c.yaw)*1.7;P.spawnAt(x,z,0);g.cam.yaw=c.yaw+Math.PI;g.cam.pitch=.42;adv(1.2);window.C=c;return [document.querySelector('.prompt').innerText,Math.hypot(P.pos.x-c.x,P.pos.z-c.z)]}""", k)
             ev(draw); S.append(grab().resize((480, 270))); ev("()=>{game.input.sim('interact');adv(.05)}")
-            g = ev("[game.save.taken.includes(C.id),game.save.chests[C.id],game.fps.id,game.fps.ammo[game.fps.id]]"); ok(f'第{lv+1}關 {k+1}', '寶箱' in r[0] and g[0] and g[1] == g[2] and g[3] > 0, f'{r} {g}'); ev("adv(1)"); ev(draw); S.append(grab().resize((480, 270)))
+            g = ev("[game.save.taken.includes(C.id),game.save.chests[C.id],game.fps.id,game.fps.ammo[game.fps.id]]"); ok(f'第{lv+1}關 {k+1}', '寶箱' in r[0] and g[0] and g[2] == a and ev("game.fps.ammo[game.save.chests[C.id]]") > 0, f'{r} {g}'); ev("adv(1)"); ev(draw); S.append(grab().resize((480, 270)))
     ok('全部收齊', ev("Object.values(game.save.chests).length") == 8); ev("()=>{game.load(5)}"); ok('開過的箱子重進仍是開的', ev("[...game.world.chests.values()].every(c=>c.open)")); ev("adv(.1)"); ok('不能再開一次', '寶箱' not in pg.locator('.prompt').inner_text())
     o = Image.new('RGB', (1920, 270 * 4)); [o.paste(i, (k % 4 * 480, k // 4 * 270)) for k, i in enumerate(S)]; o.save('chests.jpg', quality=88)
-    for k, i in enumerate(IDS): pg.keyboard.press(f'Digit{(k + 1) % 10}'); ok(f'數字鍵 {(k + 1) % 10}', ev("game.fps.id") == i)
-    pg.keyboard.press('KeyQ'); ev("adv(.1)"); ok('Q 換回上一把', ev("game.fps.id") == 'm110'); shot(pg, 'gun_rack')
-    pg.keyboard.press('Tab'); shot(pg, 'gun_menu')
+    pg.keyboard.press('Tab'); ok('角色頁不能換槍', all(pg.locator(f'[data-g={i}]').is_disabled() for i in IDS if i != a)); shot(pg, 'gun_menu'); pg.keyboard.press('Tab')
+    ev("()=>{const g=game,c=g.world.b.camps[0];g.player.spawnAt(c.x,c.z+1.5,Math.PI);adv(1.2);g.input.sim('interact');adv(.1)}"); pg.click('[data-a=arms]')
+    for i in IDS: pg.click(f'[data-g={i}]') if ev('game.fps.id') != i else None; ok(f'鐘火換 {i}', ev("game.fps.id") == i)
     for i in ['val', 'm870', 'm700']: pg.click(f'[data-g={i}]'); shot(pg, f'gun_menu_{i}')
-    pg.keyboard.press('Tab')
+    ev("()=>{game.resume();adv(.2)}")
     # 特性
     print(ev(r'''()=>{const g=game,P=g.player,F=g.fps,I=g.input,o=[],EC=(g.load(1),g.enemies[0].constructor),V=P.pos.clone().constructor,T=(n,c,x='')=>o.push((c?'PASS ':'FAIL ')+n+' '+x);
       const aim=(e,head)=>{const h=head&&e.rig.j.head?e.rig.j.head.localToWorld(new V(0,.13,0)):e.center(new V(),.55),c=g.cam.cam.position,dx=h.x-c.x,dy=h.y-c.y,dz=h.z-c.z;g.cam.yaw=Math.atan2(dx,dz)+F.ry;g.cam.pitch=-Math.atan2(dy,Math.hypot(dx,dz))+F.rx};

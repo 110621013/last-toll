@@ -49,6 +49,12 @@ export class Hazards {
     const o = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.045, 6, 22), this.mat(0xffd890, 0.95)); o.position.copy(at); o.rotation.y = Math.atan2(dir.x, dir.z); this.g.scene.add(o);
     this.chimes.push({ o, v: dir.clone().multiplyScalar(speed), life, hit });
   }
+  /** 箭雨的一支箭，只有畫面，傷害由機關計算 */
+  rain(x: number, y: number, z: number) {
+    const o = this.arrows.find((a) => a.t <= 0) ?? (this.arrows.length < 90 ? (() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 4), new THREE.MeshStandardMaterial({ color: 0x5a4632 })), a = { m, t: 0, y: 0 }; this.g.scene.add(m); this.arrows.push(a); return a; })() : undefined); if (!o) return;
+    o.t = 1.4; o.y = y; o.m.visible = true; o.m.position.set(x, y + 5 + Math.random() * 3, z); o.m.rotation.set(0.25, Math.random() * 6, 0.1);
+  }
+  private arrows: { m: THREE.Mesh; t: number; y: number }[] = [];
   private mat = (c: number, o = 0.8) => signal(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide }));
 
   shoot(kind: ShotKind, at: THREE.Vector3, yaw: number, vy: number, speed: number, homing: number, dmg: number, post: number, stam: number, from: Enemy) {
@@ -108,6 +114,7 @@ export class Hazards {
   private kill(o: THREE.Object3D) { o.removeFromParent(); o.traverse((k) => { if (k instanceof THREE.Mesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); }
 
   update(dt: number) {
+    for (const a of this.arrows) if (a.t > 0) { a.t -= dt; a.m.position.y = Math.max(a.y + 0.35, a.m.position.y - 34 * dt); if (a.t <= 0) a.m.visible = false; }
     const g = this.g, p = g.player, c = new THREE.Vector3();
     this.shots = this.shots.filter((s) => {
       s.life -= dt; c.set(p.pos.x, p.pos.y + 1.05, p.pos.z);

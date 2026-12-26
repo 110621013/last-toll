@@ -14,9 +14,9 @@ def f(pg):
     main=ev("localStorage.getItem('last-toll-save')")
     # 射擊模式
     pg.goto(U+'&FPS'); ev(SET); print('fps',ev("[!!game.fps,game.save.level,game.save.embers]")); pg.click('[data-a=gun]'); print(pg.locator('[data-a=gun]').inner_text()); ev("()=>game.begin(true)")
-    pg.keyboard.press('Digit1'); print('key1',ev("game.fps.id")); pg.keyboard.press('Digit2'); print('key2',ev("game.fps.id")); ev("adv(1)"); pg.mouse.move(400,300); pg.mouse.down(); ev("adv(.4)"); pg.mouse.up(); print('mouse fire ammo',ev("game.fps.ammo")); pg.keyboard.press('KeyR'); ev("adv(.1)"); print('R',ev("game.fps.reloadT>0")); ev("adv(2.6)"); print(ev("game.fps.ammo"))
+    ev("()=>game.fps.swap('m4')"); pg.keyboard.press('Digit1'); print('數字鍵不換槍',ev("game.fps.id")=='m4'); ev("adv(1)"); pg.mouse.move(400,300); pg.mouse.down(); ev("adv(.4)"); pg.mouse.up(); print('mouse fire ammo',ev("game.fps.ammo")); pg.keyboard.press('KeyR'); ev("adv(.1)"); print('R',ev("game.fps.reloadT>0")); ev("adv(2.6)"); print(ev("game.fps.ammo"))
     ev("()=>{game.player.hp=30;}"); pg.keyboard.press('KeyE'); ev("adv(1.3)"); print('E heal',ev("[game.player.hp,game.player.flasks,game.player.guarding]")); pg.keyboard.press('ShiftLeft'); ev("adv(.1)"); print('roll',ev("game.player.state")); ev("adv(1)")
-    pg.keyboard.press('Tab'); shot(pg,'f_tab'); pg.click('[data-g=ak]'); pg.keyboard.press('Tab'); print('tab swap',ev("[game.fps.id,game.mode]"))
+    pg.keyboard.press('Tab'); shot(pg,'f_tab'); print('Tab 不能換槍',pg.locator('[data-g=ak]').is_disabled()); pg.keyboard.press('Tab'); print('tab',ev("[game.fps.id,game.mode]"))
     print(ev(r'''()=>{const g=game,P=g.player,F=g.fps,I=g.input,o=[];const EC=g.enemies[0].constructor;
     const V=P.pos.clone().constructor;const aim=(e,head)=>{const h=head&&e.rig.j.head?e.rig.j.head.localToWorld(new V(0,.13,0)):e.center(new V(),.55),c=g.cam.cam.position,dx=h.x-c.x,dy=h.y-c.y,dz=h.z-c.z;g.cam.yaw=Math.atan2(dx,dz)+F.ry;g.cam.pitch=-Math.atan2(dy,Math.hypot(dx,dz))+F.rx};
     const arena=(type,d=8)=>{g.save.level=1;g.save.bosses=[];g.load(1);g.enemies.forEach(e=>e.dispose());g.boss=undefined;P.spawnAt(52,82,Math.PI);const e=new EC(g,{type,x:52,z:82-d,yaw:0});g.enemies=[e];e.wait=99;adv(1.2);P.hp=P.maxHp=9999;return e};

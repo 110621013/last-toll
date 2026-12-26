@@ -23,12 +23,11 @@ type Model = { act?: THREE.Group; grab: THREE.Vector3; eye: number; grow: [numbe
 
 /** 第一人稱射擊：開火、後座、換彈、槍的動作、命中判定。人物移動沿用 Player，沒有翻滾和格擋，左 Shift 是衝刺 */
 export class Fps {
-  id: GunId; ammo = Object.fromEntries(GUN_IDS.map((g) => [g, GUNS[g].mags[0]])) as Record<GunId, number>; private last: GunId = 'm4';
-  /** 剛換槍時在畫面上列出手上有哪些槍 */ rackT = 0; /** 拉泵動作的時間 */ private pumpT = 9; private load = 0; /** 裝彈被射擊鍵打斷，拉完泵就要開火 */ private cutIn = false;
+  id: GunId; ammo = Object.fromEntries(GUN_IDS.map((g) => [g, GUNS[g].mags[0]])) as Record<GunId, number>; /** 拉泵動作的時間 */ private pumpT = 9; private load = 0; /** 裝彈被射擊鍵打斷，拉完泵就要開火 */ private cutIn = false;
   /** 目前這把槍裝上配件後的倍率，以及各槽裝了什麼 */
   mod!: Mods; kit: Partial<Record<Slot, PartId>> = {};
   /** 可調倍率鏡目前的倍率 */
-  zoom = 1; private wheelT = 0; private dot: THREE.Sprite;
+  zoom = 1; private dot: THREE.Sprite;
   /** 後座造成的視角偏移（弧度），鏡頭會加上它 */
   rx = 0; ry = 0; private tx = 0; private ty = 0;
   /** 瞄準程度 0～1、畫面晃動 */
@@ -72,7 +71,7 @@ export class Fps {
   }
   /** 依存檔重新套用配件：數值、模型、瞄準線、槍口位置 */
   refit() {
-    const s = this.g.save; if (!ownsGun(s, this.id)) this.id = 'ak'; if (this.last === this.id || !ownsGun(s, this.last)) this.last = this.id === 'ak' ? 'm4' : 'ak'; this.kit = loadout(s, this.id); this.mod = mods(s, this.id); this.zoom = clamp(this.zoom, this.mod.zoomMin, this.mod.zoom);
+    const s = this.g.save; if (!ownsGun(s, this.id)) this.id = 'ak'; this.kit = loadout(s, this.id); this.mod = mods(s, this.id); this.zoom = clamp(this.zoom, this.mod.zoomMin, this.mod.zoom);
     for (const id of GUN_IDS) { const M = this.models[id], k = loadout(s, id), on = new Set(Object.values(k)); for (const [p, o] of Object.entries(M.parts)) o.visible = on.has(p as PartId); if (M.iron) M.iron.visible = !k.sight; const big = k.mag === 'mag60' ? M.grow[1] : k.mag === 'mag45' ? M.grow[0] : [1, 1]; M.magMesh.scale.set(big[0], big[1], big[2] ?? 1); M.muzzle.position.copy(M.tip); M.muzzle.position.z -= (k.muzzle && REACH[k.muzzle]) || 0; this.ammo[id] = Math.min(this.ammo[id], mods(s, id).mag); }
     const c = this.kit.laser === 'blue' ? 0x3a8cff : 0xff3020; this.dot.material.color.set(c);
   }
@@ -84,10 +83,9 @@ export class Fps {
   get scoped() { return this.mod.zoom > 1; }
   /** 開鏡後的視野。1 倍和其他瞄具一樣，倍率越高越窄 */
   get fovAds() { return this.scoped ? Math.atan(Math.tan(FOV_ADS * RAD / 2) / this.zoom) * 2 / RAD : FOV_ADS; }
-  /** 滾輪：用倍鏡開鏡時調倍率，平常換槍。觸控板會連續送出很多格，所以限制頻率 */
+  /** 滾輪：用倍鏡開鏡時調倍率 */
   wheel(d: number) {
     if (this.g.input.held('heavy')) { if (this.scoped) this.setZoom(this.zoom - d * 0.5); return; }
-    const n = performance.now(); if (n - this.wheelT < 220) return; this.wheelT = n; this.next(d);
   }
   private setZoom(z: number) { const v = clamp(z, this.mod.zoomMin, this.mod.zoom); if (v !== this.zoom) { this.zoom = v; this.g.audio.play('case', 1.4); } }
   /** 側鍵或 V：直接在最小與最大倍率間切換 */
@@ -101,18 +99,18 @@ export class Fps {
   clear() { const m = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < 60; i++) this.holes.setMatrixAt(i, m); this.holes.instanceMatrix.needsUpdate = true; this.shells.forEach((s) => { s.t = 0; s.m.visible = false; }); this.tracers.forEach((t) => { t.t = 0; t.m.visible = false; }); }
   /** 鐘火歇息或重生：補滿彈匣 */
   refill(only?: GunId) { if (only) { this.ammo[only] = mods(this.g.save, only).mag; return; } for (const id of GUN_IDS) this.ammo[id] = mods(this.g.save, id).mag; this.reloadT = 0; this.rx = this.ry = this.tx = this.ty = 0; }
-  /** 換到下一把手上有的槍 */
+  /** 換到下一把擁有的槍，標題畫面用 */
   next(d = 1) { const l = ownedGuns(this.g.save); this.swap(l[(l.indexOf(this.id) + d + l.length) % l.length]); }
-  /** 不指定就換回上一把 */
-  swap(id: GunId = this.last) { if (id === this.id || !ownsGun(this.g.save, id)) return; this.last = this.id; this.id = id; this.zoom = 1; this.rackT = 1.8; this.cd = 0; this.cutIn = false; this.refit(); this.reloadT = 0; this.drawT = this.def.draw; this.shots = 0; this.g.settings.gun = id; this.g.saveSettings(); this.g.audio.play('bolt', 0.7); }
+  /** 一趟只帶一把，只有標題和鐘火會呼叫 */
+  swap(id: GunId) { if (id === this.id || !ownsGun(this.g.save, id)) return; this.id = id; this.zoom = 1; this.cd = 0; this.cutIn = false; this.refit(); this.reloadT = 0; this.drawT = this.def.draw; this.shots = 0; this.g.settings.gun = id; this.g.saveSettings(); this.g.audio.play('bolt', 0.7); }
   private reload() { if (this.busy || this.ammo[this.id] >= this.mod.mag) return; this.reloadT = this.def.shell ? this.shellTime + 0.25 : this.reloadTime; this.filled = false; this.stage = 0; }
 
   /** 想開槍或開鏡時不能衝刺，跑步會自動停下來 */
   get shooting() { const i = this.g.input; return !this.busy && (i.held('light') || i.held('heavy')); }
   /** 每個物理步呼叫：開火節奏與後座 */
   step(dt: number) {
-    const g = this.g, i = g.input, p = g.player, D = this.def; this.cd -= dt; this.since += dt; this.rackT -= dt; if (D.bolt && this.since < 1 && this.since >= 0.28 && this.since - dt < 0.28 && !this.busy) g.audio.play('bolt', 0.8); if (D.pump && this.since >= 0.26 && this.since - dt < 0.26 && !this.busy) g.audio.play('pump'); if (this.drawT > 0) this.drawT -= dt;
-    if (i.take('lock')) { if (g.touch.on) this.next(); else this.swap(); } if (i.take('guard')) this.reload();
+    const g = this.g, i = g.input, p = g.player, D = this.def; this.cd -= dt; this.since += dt; if (D.bolt && this.since < 1 && this.since >= 0.28 && this.since - dt < 0.28 && !this.busy) g.audio.play('bolt', 0.8); if (D.pump && this.since >= 0.26 && this.since - dt < 0.26 && !this.busy) g.audio.play('pump'); if (this.drawT > 0) this.drawT -= dt;
+    if (i.take('lock') && g.touch.on) this.flip(); if (i.take('guard')) this.reload();
     const able = p.state === 'move' && !p.sprinting && !p.dead;
     if (this.reloadT > 0 && !p.dead && D.shell) {
       // 逐顆裝：裝到一半重新按下射擊就停手，已經裝進去的照算
@@ -265,6 +263,6 @@ export class Fps {
     M.root.rotation.set(rx + this.kick * 0.055 * (1 - A * 0.75) - dr * 0.9 - this.low * 0.42, ry + this.low * 0.65 + this.swayX * 0.6 * (1 - A), rz + this.roll * (1 - A * 0.6) + this.swayX * 0.9 * (1 - A) + this.low * 0.25);
   }
 }
-/** 模式專用鍵位：E 改回復、R 換彈、Q 換回上一把，數字鍵直接選槍。其餘沿用玩家設定 */
+/** 模式專用鍵位：E 改回復、R 換彈。Q 和中鍵沒有作用，但要占住，免得觸發鎖定。其餘沿用玩家設定 */
 export const FPS_BIND = { heal: ['KeyE'], guard: ['KeyR'], lock: ['KeyQ', 'Mouse1'] };
 export const EYE = 1.62, FOV = 74, FOV_ADS = 50, HIP_SPEED = PLAYER.run;

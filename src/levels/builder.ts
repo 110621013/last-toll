@@ -5,7 +5,9 @@ import type { RuneId } from '../weapons';
 
 export type EnemyType = 'husk' | 'spear' | 'archer' | 'knight' | 'acolyte' | 'gravedigger' | 'severin' | 'elaine' | 'drowned' | 'crab' | 'jelly' | 'smith' | 'slag' | 'slaglet' | 'pourer' | 'echo' | 'faceless' | 'chime' | 'moren' | 'helga' | 'nameless';
 export type PropType = 'grave' | 'pillar' | 'stump' | 'tree' | 'rock' | 'crate' | 'banner' | 'candle' | 'statue' | 'arch' | 'pew' | 'boat' | 'post' | 'anvil' | 'crucible' | 'bellshard' | 'lantern' | 'willow' | 'gear' | 'pipe' | 'door' | 'stair' | 'chair';
-export interface Spawn { type: EnemyType; x: number; z: number; yaw: number }
+export interface Spawn { type: EnemyType; x: number; z: number; yaw: number; /** 埋在地下，靠近才爬出來 */ buried?: boolean }
+/** 機關的範圍（格）。phase 0～1 錯開同一類機關的節奏，見 world/traps.ts */
+export interface Trap { kind: 'volley' | 'vent' | 'bell' | 'tide' | 'fade'; x: number; z: number; w: number; d: number; phase: number }
 export interface Prop { type: PropType; x: number; z: number; y: number; rot: number; s: number }
 export interface Gate { id: string; x: number; z: number; w: number; d: number; lx: number; lz: number }
 export type ItemKind = 'shard' | 'stone' | 'embers' | 'rune';
@@ -28,6 +30,8 @@ export interface Theme {
 }
 export interface LevelDef {
   id: string; name: string; sub: string; intro: string[]; outro: string[];
+  /** 舊區域（最後一段，含頭目場）的高度。新區域接在它南邊，遠景以它為準 */
+  core: number;
   w: number; h: number; wallTop: number; wallMat: string; rough: number;
   theme: Theme;
   /** 深淵裡的液面高度與顏色，掉進去就死 */
@@ -56,6 +60,11 @@ export class LevelBuilder {
   notes: Note[] = [];
   /** 只有射擊模式會擺出來，一般模式完全看不到也碰不到 */
   chests: Chest[] = [];
+  traps: Trap[] = [];
+  /** 目前正在蓋的區段往南移多少格。設定後，下面所有方法的 z 都是區段內的座標 */
+  oz = 0;
+  /** 所有鐘火，由南到北。第一個就是 bonfire */
+  camps: { x: number; z: number }[] = [];
   spawn = { x: 0, z: 0, yaw: Math.PI };
   bonfire = { x: 0, z: 0 };
   bossDoor: Rect = { x: 0, z: 0, w: 0, d: 0 };
@@ -65,10 +74,10 @@ export class LevelBuilder {
 
   constructor(def: LevelDef) {
     this.grid = new Grid(def.w, def.h, def.wallTop, def.wallMat, def.rough);
-    def.build(this);
+    def.build(this); this.oz = 0; this.camps.unshift(this.bonfire);
   }
   private each(x: number, z: number, w: number, d: number, f: (c: Grid['cells'][number], x: number, z: number) => void) {
-    for (let j = z; j < z + d; j++) for (let i = x; i < x + w; i++) {
+    z += this.oz; for (let j = z; j < z + d; j++) for (let i = x; i < x + w; i++) {
       const c = this.grid.cell(i, j);
       if (!c) throw new Error(`超出地圖範圍 (${i},${j})`);
       f(c, i, j);
@@ -81,7 +90,7 @@ export class LevelBuilder {
   ramp(x: number, z: number, w: number, d: number, axis: 'x' | 'z', a: number, b: number, mat: string) {
     const n = axis === 'x' ? w : d;
     this.each(x, z, w, d, (c, i, j) => {
-      const k = axis === 'x' ? i - x : j - z;
+      const k = axis === 'x' ? i - x : j - z - this.oz;
       c.kind = 'floor'; c.axis = axis; c.mat = mat;
       c.y0 = a + ((b - a) * k) / n; c.y1 = a + ((b - a) * (k + 1)) / n;
     });
@@ -96,30 +105,38 @@ export class LevelBuilder {
       if (c.kind !== 'floor') { c.kind = 'wall'; c.top = top; c.mat = mat; c.rough = 0; }
     });
   }
-  enemy(type: EnemyType, x: number, z: number, yaw = 0) { this.enemies.push({ type, x: x * CELL, z: z * CELL, yaw }); }
+  enemy(type: EnemyType, x: number, z: number, yaw = 0) { this.enemies.push({ type, x: x * CELL, z: (z + this.oz) * CELL, yaw }); }
+  /** 埋在地下的伏兵 */
+  buried(type: EnemyType, x: number, z: number, yaw = 0) { this.enemies.push({ type, x: x * CELL, z: (z + this.oz) * CELL, yaw, buried: true }); }
+  trap(kind: Trap['kind'], x: number, z: number, w: number, d: number, phase = 0) { if (kind === 'fade') this.each(x, z, w, d, (c) => { c.mat = 'ghost'; }); this.traps.push({ kind, x, z: z + this.oz, w, d, phase }); }
+  /** 起點：人與第一個鐘火 */
+  start(x: number, z: number) { this.spawn = { x: x * CELL, z: (z + this.oz) * CELL, yaw: Math.PI }; this.bonfire = { x: x * CELL, z: (z - 2.2 + this.oz) * CELL }; }
+  /** 中途的鐘火，由南到北依序加 */
+  camp(x: number, z: number) { this.camps.push({ x: x * CELL, z: (z + this.oz) * CELL }); }
   prop(type: PropType, x: number, z: number, rot = 0, s = 1) {
-    const wx = x * CELL, wz = z * CELL, y = this.grid.visualAt(wx, wz);
+    const wx = x * CELL, wz = (z + this.oz) * CELL, y = this.grid.visualAt(wx, wz);
     this.props.push({ type, x: wx, z: wz, y, rot, s });
     const r = ({ grave: 0.45, pillar: 0.65, stump: 0.65, tree: 0.4, rock: 0.8, crate: 0.6, statue: 0.8, pew: 0, boat: 0.9, post: 0.25, anvil: 0.6, crucible: 0.9, bellshard: 1.3, lantern: 0.3, willow: 0.4, gear: 0.5, pipe: 0.5, door: 0.25, stair: 1.1, chair: 0.35 } as Record<string, number>)[type];
     const h = ({ grave: 1.1, pillar: 5.4, stump: 1.6, tree: 3, rock: 1, crate: 1.2, statue: 3.8, boat: 0.6, anvil: 1, crucible: 1.2, bellshard: 2.2, willow: 3.2, gear: 2.4, pipe: 2.4, stair: 1 } as Record<string, number>)[type];
     if (r) this.grid.solids.push({ x: wx, z: wz, r: r * s, h: h && h * s });
   }
   torch(x: number, z: number) {
-    const wx = x * CELL, wz = z * CELL;
+    const wx = x * CELL, wz = (z + this.oz) * CELL;
     this.torches.push({ x: wx, y: this.grid.visualAt(wx, wz), z: wz });
     this.grid.solids.push({ x: wx, z: wz, r: 0.2 });
   }
   /** 閘門佔 (x,z,w,d)，只能從 (lx,lz) 那側拉桿開啟 */
   gate(id: string, x: number, z: number, w: number, d: number, lx: number, lz: number) {
-    this.gates.push({ id, x, z, w, d, lx: lx * CELL, lz: lz * CELL });
+    this.gates.push({ id, x, z: z + this.oz, w, d, lx: lx * CELL, lz: (lz + this.oz) * CELL });
   }
-  item(id: string, kind: ItemKind, x: number, z: number, amount = 1) { this.items.push({ id, kind, x: x * CELL, z: z * CELL, amount }); }
+  item(id: string, kind: ItemKind, x: number, z: number, amount = 1) { this.items.push({ id, kind, x: x * CELL, z: (z + this.oz) * CELL, amount }); }
   rune(id: RuneId, x: number, z: number) { this.item(id, 'rune', x, z); }
   /** 寶箱放在一格的角落，自動靠牆、背對牆 */
   chest(id: ChestId, x: number, z: number) {
+    z += this.oz;
     const wall = ([i, j]: number[]) => this.grid.cell(x + i, z + j)?.kind !== 'floor', side = [[0, -1], [1, 0], [-1, 0], [0, 1]], back = side.find(wall) ?? side[0], other = side.find((s) => s[0] * back[0] + s[1] * back[1] === 0 && wall(s)) ?? [0, 0];
     // 岩壁腳邊會堆石頭，箱子要往外放才不會被埋住
     const k = this.grid.cell(x + back[0], z + back[1])?.mat === 'rock' ? -0.9 : 1; this.chests.push({ id, x: (x + 0.5) * CELL + (back[0] * 0.5 + other[0] * 0.35) * k, z: (z + 0.5) * CELL + (back[1] * 0.5 + other[1] * 0.35) * k, yaw: Math.atan2(-back[0], -back[1]) });
   }
-  note(x: number, z: number, title: string, text: string) { this.notes.push({ x: x * CELL, z: z * CELL, title, text }); }
+  note(x: number, z: number, title: string, text: string) { this.notes.push({ x: x * CELL, z: (z + this.oz) * CELL, title, text }); }
 }

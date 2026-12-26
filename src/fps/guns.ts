@@ -93,8 +93,6 @@ export const GUNS: Record<GunId, GunDef> = {
 /** 沒裝配件時的後座倍率與開鏡速度。刻意比理想狀態差一些，配件才有感：裝滿之後會比原始彈道更穩 */
 export const BARE = { recoil: 1.22, ads: 8.5 };
 export const GUN_IDS = Object.keys(GUNS) as GunId[];
-/** 直接選槍的按鍵，順序和 GUN_IDS 一樣 */
-export const GUN_KEYS = GUN_IDS.map((_, i) => `Digit${(i + 1) % 10}`);
 
 /** 寶箱的 id 與預設內容。一開始就有 AK 和 M4，其餘都在寶箱裡。之後要加槍，就加新的寶箱 id，不要改舊的 */
 export const CHESTS = { 'gun-1': 'm870', 'gun-2': 'ak12', 'gun-3': 'val', 'gun-4': 'm110', 'gun-5': 'mp7', 'gun-6': 'm249', 'gun-7': 'spear', 'gun-8': 'm700' } as const satisfies Record<string, GunId>;

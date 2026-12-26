@@ -17,7 +17,7 @@ export const foundry: LevelDef = {
   id: 'foundry', name: '鑄鐘坑', sub: '天快亮了。每一口鐘裡都熔著一個名字',
   intro: ['第四聲。船載著他們走了，沒有人回頭。', '你忘了自己為什麼要敲鐘。手還記得。', '鑄鐘的人住在山腹裡。她的爐子，七年沒有熄過。'],
   outro: ['赫爾嘉鬆開手，鐘舌落在你腳邊，還燙著。', '「鐘要會響，得熔進一個人的名字。第一口鐘用的，是第一個守鐘人的。」', '「名字刻在上面。拿去還他吧，他等得最久。」'],
-  w: 56, h: 62, wallTop: 13, wallMat: 'soot', rough: 0, root: 36.7, exitText: '敲響爐邊的鐘，帶走鐘舌',
+  w: 56, h: 180, core: 62, wallTop: 13, wallMat: 'soot', rough: 0, root: 36.7, exitText: '敲響爐邊的鐘，帶走鐘舌',
   theme: {
     fade: 0.85, trim: 'forge',
     skyTop: 0x1c1a24, skyLow: 0x9a6448, sun: 0xffd4a4, sunPower: 3.3, sunDir: [0.5, 0.7, 0.3],
@@ -42,8 +42,6 @@ export const foundry: LevelDef = {
     b.floor(15, 2, 24, 15, 2, 'basalt');                        // 鎔爐心
     b.wall(15, 2, 2, 2, 9, 'soot'); b.wall(37, 2, 2, 2, 9, 'soot'); b.wall(15, 15, 2, 2, 9, 'soot'); b.wall(37, 15, 2, 2, 9, 'soot');
 
-    b.spawn = { x: 28 * CELL, z: 58.5 * CELL, yaw: Math.PI };
-    b.bonfire = { x: 28 * CELL, z: 56.5 * CELL };
     b.gate('f1', 26, 33, 4, 1, 25, 23.6);
     b.bossDoor = { x: 26, z: 17, w: 4, d: 2 };
     b.arena = { x: 15, z: 2, w: 24, d: 15 };
@@ -70,5 +68,38 @@ export const foundry: LevelDef = {
     [[44, 42.8], [49, 38], [5.2, 24.4], [11.8, 22], [36.4, 39.4]].forEach(([x, z], i) => b.prop('crate', x, z, i, 0.9));
     b.prop('bellshard', 11.4, 15.6, 0.7, 0.9); b.prop('bellshard', 44, 40, 2.2, 0.8); b.prop('arch', 28, 33.5, 0, 1); b.prop('arch', 28, 18.4, 0, 1); b.prop('arch', 28, 46, 0, 1.1);
     [[24.6, 54.6], [31.4, 54.6], [25.4, 34.7], [30.6, 34.7], [25.6, 19.5], [30.6, 19.5], [40.6, 37.4], [15.4, 37.2], [43.4, 33.4 + 0.8], [4.6, 25.4]].forEach(([x, z]) => b.torch(x, z));
+    // ───── 新區域二：鑄道。地上的火口照著風箱的節奏噴 ─────
+    b.oz = 60; b.camp(28, 55.5);
+    b.pit(16, 28, 22, 16);
+    b.floor(24, 50, 8, 10, 8, 'basalt'); b.floor(20, 53, 4, 3, 8, 'basalt'); b.floor(6, 51, 14, 7, 8, 'basalt');
+    b.ramp(8, 43, 3, 8, 'z', 5, 8, 'basalt'); b.floor(6, 29, 12, 14, 5, 'basalt'); b.floor(18, 34, 20, 4, 5, 'basalt');       // 渣橋
+    b.floor(38, 30, 13, 12, 5, 'basalt'); b.ramp(46, 22, 3, 8, 'z', 8, 5, 'basalt'); b.floor(42, 5, 9, 17, 8, 'basalt');
+    b.floor(36, 8, 6, 3, 8, 'basalt'); b.floor(20, 5, 16, 11, 8, 'basalt'); b.pit(26, 9, 4, 3); b.floor(26, 0, 4, 5, 8, 'basalt');
+    b.floor(32, 53, 8, 3, 8, 'basalt'); b.floor(40, 50, 9, 8, 8, 'basalt'); b.ramp(42, 42, 3, 8, 'z', 5, 8, 'basalt'); b.gate('f2', 42, 42, 3, 1, 41, 40.6);
+    b.trap('vent', 19, 34, 3, 4, 0); b.trap('vent', 24, 34, 3, 4, 0.33); b.trap('vent', 29, 34, 3, 4, 0.66); b.trap('vent', 34, 34, 3, 4, 0); b.trap('vent', 8, 33, 8, 3, 0.4); b.trap('vent', 43, 12, 7, 3, 0); b.trap('vent', 43, 17, 7, 3, 0.5); b.trap('vent', 38, 8, 2, 3, 0.25);
+    b.enemy('slag', 11, 54, 1.4); b.enemy('smith', 16, 55, 1.4); b.enemy('pourer', 16.4, 30.6, 0.6); b.enemy('slag', 10, 40, 0); b.enemy('smith', 9, 31.4, 0.4); b.enemy('slag', 28, 36, -1.5);
+    b.enemy('pourer', 49.4, 31.6, -1); b.enemy('smith', 42, 34, -1.5); b.enemy('slag', 48, 39, -1); b.enemy('pourer', 49.4, 6.6, -0.8); b.enemy('slag', 45, 10, 0); b.enemy('smith', 23, 8, 1.4); b.enemy('slag', 32, 14, 1);
+    b.item('f2-emb', 'embers', 7.2, 57, 380); b.item('f2-emb2', 'embers', 47.8, 56.8, 420); b.item('f2-emb3', 'embers', 21.4, 14.6, 400);
+    b.note(30.8, 58.6, '風箱邊的粉筆字', '「地上先紅，再噴火。\n風箱一下、兩下，過。\n風箱三下，等。」');
+    b.note(39.4, 40.6, '鑄造紀錄 · 第十九口', '裂了。重熔。\n名字沒有放進去，師父說再等等。\n\n等到最後，師父把自己的名字寫上去。\n大家都假裝沒有看見。');
+    [[7, 52], [18.6, 57], [17, 41.6], [39.4, 31.4], [50, 41], [34.8, 6.4], [21, 10]].forEach(([x, z], i) => b.prop('anvil', x, z, i * 0.9)); [[25, 51], [7.2, 41.6], [44.6, 31.2], [43, 20.6], [34.6, 14.6], [47.6, 51.4]].forEach(([x, z], i) => b.prop('crucible', x, z, i));
+    [[7, 36.4], [49.6, 35.4], [50, 14.6 + 1.4]].forEach(([x, z], i) => b.prop('gear', x, z, i % 2 ? 1.57 : 0.2)); [[31, 51], [17, 52], [43, 6], [21, 6.2], [41.4, 56.8], [16.8, 36.4 - 5]].forEach(([x, z], i) => b.prop('pipe', x, z, i * 0.8)); b.prop('bellshard', 12, 40, 0.8, 0.8); b.prop('arch', 28, 5, 0, 1); b.prop('arch', 28, 50.4, 0, 1);
+    b.torch(24.6, 58.6); b.torch(20.6, 52.4); b.torch(17.4, 33.2); b.torch(38.6, 33.2); b.torch(45.4, 29.4 + 1); b.torch(42.6, 11.8); b.torch(35.4, 7.2); b.torch(25.4, 5.6); b.torch(30.6, 5.6);
+    // ───── 新區域一：礦道 ─────
+    b.oz = 120; b.start(28, 56.6);
+    b.floor(24, 50, 8, 9, 8, 'basalt'); b.floor(26, 44, 4, 6, 8, 'basalt'); b.floor(20, 32, 16, 12, 8, 'basalt'); b.pit(26, 36, 4, 4);
+    b.floor(36, 36, 6, 3, 8, 'basalt'); b.floor(42, 20, 9, 22, 8, 'basalt'); b.floor(34, 20, 8, 3, 8, 'basalt'); b.floor(18, 14, 16, 12, 8, 'basalt');
+    b.floor(12, 18, 6, 3, 8, 'basalt'); b.floor(4, 6, 8, 18, 8, 'basalt'); b.floor(12, 7, 10, 3, 8, 'basalt'); b.floor(22, 4, 12, 7, 8, 'basalt'); b.floor(26, 0, 4, 4, 8, 'basalt');
+    b.floor(26, 26, 4, 6, 8, 'basalt'); b.gate('f3', 26, 29, 4, 1, 27, 27);
+    b.trap('vent', 38, 36, 2, 3, 0); b.trap('vent', 43, 32, 7, 3, 0.3); b.trap('vent', 43, 26, 7, 3, 0.8); b.trap('vent', 24, 18, 4, 4, 0.5); b.trap('vent', 14, 7, 3, 3, 0); b.trap('vent', 18, 7, 3, 3, 0.5);
+    b.enemy('slag', 28, 45.4, 0); b.enemy('smith', 23, 38, 0.6); b.enemy('slag', 34, 34, -0.6); b.enemy('slag', 47, 39, -1.4); b.enemy('pourer', 49.4, 22, -0.8); b.enemy('smith', 46, 29.8, 0);
+    b.enemy('smith', 30, 23, 1.4); b.enemy('slag', 21, 17, 0.8); b.enemy('pourer', 5.6, 8, 0.6); b.enemy('slag', 8, 19, 1.4); b.enemy('smith', 9, 12, 0); b.enemy('slag', 30, 8, -1.4);
+    b.item('f3-emb', 'embers', 21.4, 42.6, 320); b.item('f3-emb2', 'embers', 49.6, 40.6, 360); b.item('f3-emb3', 'embers', 5.2, 22.6, 360);
+    b.note(30.8, 52.6, '礦工的牌子', '「進坑前把名牌掛在這裡。\n出坑時記得拿走。」\n\n牆上還掛著四十幾塊。');
+    b.note(19.6, 24.6, '沒寄出的工錢', '一袋銅錢，和一張字條：\n「等這口鐘鑄好就回家。」\n\n字條的邊緣燒焦了，錢還是新的。');
+    [[25, 51], [21, 33.4], [35, 42.6], [43, 40.8], [33, 15.4], [11, 22.8]].forEach(([x, z], i) => b.prop('crate', x, z, i, 0.9)); [[24.4, 34.4], [31.6, 41.4], [43.2, 23.6], [19.2, 20], [11, 7], [33, 5]].forEach(([x, z], i) => b.prop('crucible', x, z, i));
+    [[35, 33], [50, 35.6], [6, 15]].forEach(([x, z], i) => b.prop('gear', x, z, i % 2 ? 1.57 : 0.2)); [[31, 57.6], [20.8, 39], [50, 30.6], [32.8, 24.6], [5, 11.4]].forEach(([x, z], i) => b.prop('pipe', x, z, i * 0.8)); b.prop('arch', 28, 50, 0, 1); b.prop('arch', 28, 32.4, 0, 1);
+    b.torch(24.6, 54); b.torch(31.4, 50.6); b.torch(25.4, 43.4); b.torch(30.6, 43.4); b.torch(42.6, 35.4); b.torch(42.6, 23.6 + 1); b.torch(18.6, 21.6); b.torch(11.4, 17.2); b.torch(22.6, 6.4); b.torch(25.4, 14.6);
+    b.oz = 0; b.camp(28, 56.5);
   },
 };

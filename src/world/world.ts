@@ -44,7 +44,7 @@ export class World {
 
   private terrain() {
     const g = this.grid, bufs = new Map<string, { p: number[]; n: number[]; u: number[]; c: number[] }>();
-    const buf = (m: string) => { let b = bufs.get(m); if (!b) bufs.set(m, (b = { p: [], n: [], u: [], c: [] })); return b; };
+    let band = 0; const buf = (n: string) => { const m = `${n}|${band}`; let b = bufs.get(m); if (!b) bufs.set(m, (b = { p: [], n: [], u: [], c: [] })); return b; };
     const quad = (m: string, v: number[][], n: number[], shade: number[]) => {
       const b = buf(m), s = texScale(m);
       for (const i of [0, 1, 2, 0, 2, 3]) {
@@ -56,14 +56,15 @@ export class World {
     // 牆頂角點高度：岩石用雜訊讓稜線自然起伏
     const corner = (c: Cell, x: number, z: number) => (c.rough ? c.top + (vnoise(x * 0.31, z * 0.31) * 1.5 + vnoise(x * 0.9, z * 0.9) * 0.5 - 0.6) * c.rough : c.top);
     const hAt = (c: Cell | undefined, cx: number, cz: number, x: number, z: number): number => {
-      if (!c) return 0; if (c.kind === 'pit') return PIT_Y * 0.6;
+      if (!c) return 0; if (c.kind === 'pit' || c.mat === 'ghost') return PIT_Y * 0.6;
       if (c.kind === 'wall') return corner(c, x, z);
       if (c.y0 === c.y1) return c.y0;
       return c.axis === 'x' ? (x === cx ? c.y0 : c.y1) : (z === cz ? c.y0 : c.y1);
     };
     const ao = (x: number, z: number, y: number) => { let k = 0; for (const [i, j] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const c = g.cell(x + i, z + j); if (!c || hAt(c, x + i, z + j, x, z) > y + 0.8) k++; } return 1 - k * 0.17; };
+    // 每 24 格一段，看不到的段落就不畫
     for (let z = 0; z < g.h; z++) for (let x = 0; x < g.w; x++) {
-      const c = g.cell(x, z)!; if (c.kind === 'pit') continue;
+      band = Math.floor(z / 24); const c = g.cell(x, z)!; if (c.kind === 'pit' || c.mat === 'ghost') continue;
       const cs = [[x, z], [x, z + 1], [x + 1, z + 1], [x + 1, z]], hs = cs.map(([a, b]) => hAt(c, x, z, a, b));
       const v = cs.map(([a, b], i) => [a * CELL, hs[i], b * CELL]);
       const top = c.kind === 'wall' && c.mat === 'rock' ? 'dirt' : c.mat;
@@ -81,13 +82,15 @@ export class World {
     for (const [m, b] of bufs) {
       const q = new THREE.BufferGeometry();
       q.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); q.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
-      const mesh = new THREE.Mesh(q, surface(m)); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
+      const mesh = new THREE.Mesh(q, surface(m.split('|')[0])); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
     }
   }
 
   private inst(geo: THREE.BufferGeometry, ms: THREE.Matrix4[], mat: THREE.Material, shadow = true) {
     if (!ms.length) return;
-    const i = new THREE.InstancedMesh(geo, mat, ms.length); ms.forEach((m, k) => i.setMatrixAt(k, m)); i.castShadow = shadow; i.receiveShadow = true; i.frustumCulled = false; this.group.add(i);
+    // 依南北位置分段，各自算包圍球，視野外的整段略過
+    const by = new Map<number, THREE.Matrix4[]>(); for (const m of ms) { const k = Math.floor(m.elements[14] / 48), l = by.get(k); if (l) l.push(m); else by.set(k, [m]); }
+    for (const l of by.values()) { const i = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((m, k) => i.setMatrixAt(k, m)); i.castShadow = shadow; i.receiveShadow = true; i.computeBoundingSphere(); i.boundingSphere!.radius += 1; this.group.add(i); }
   }
   private mx = (x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
 
@@ -262,6 +265,7 @@ export class World {
     m.position.set(cx, L.y, cz); this.group.add(m);
   }
 
+  private far!: THREE.Group; private farZ = 0;
   private backdrop() {
     const T = this.def.theme, g = new THREE.Group(), mix = (k: number) => new THREE.Color(T.skyLow).lerp(new THREE.Color(T.skyTop), k);
     const flat = (k: number) => new THREE.MeshBasicMaterial({ color: mix(k), fog: false });
@@ -284,7 +288,7 @@ export class World {
         for (let i = 0; i < 26; i++) { const a = i * 2.39, r = 62 + (i % 7) * 11, q = add(new THREE.TetrahedronGeometry(2 + (i % 5) * 1.3), i % 4 ? dk : gold, Math.cos(a) * r, 118 + Math.sin(a) * r * 0.55, -190 + (i % 3) * 12, -3); q.rotation.set(i, i * 2, i * 3); }
       }
       t.position.y = -72;
-      g.add(t); g.position.set((this.def.w * CELL) / 2, 0, (this.def.h * CELL) / 2); this.group.add(g); return;
+      g.add(t); g.position.set((this.def.w * CELL) / 2, 0, this.farZ = (this.def.core * CELL) / 2); this.group.add(this.far = g); return;
     }
     const near = { bell: 0, spires: 1, void: 2, lake: 3, forge: 4 }[T.backdrop], Z = [-235, -175, -72, -150, -190][near], X = [26, -30, 0, 34, -24][near], S = [1, 1.05, 0.72, 1.1, 1][near], Y = [0, 0, -34, 26, 40][near];
     const dk = flat(0.5), md = flat(0.38), t = new THREE.Group(); t.position.set(X, Y, Z); t.scale.setScalar(S);
@@ -301,17 +305,17 @@ export class World {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: T.sun, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, opacity: 0.55, transparent: true })); halo.scale.setScalar(120); halo.position.y = 98; halo.renderOrder = -6; t.add(halo);
     const rm = new THREE.MeshBasicMaterial({ color: new THREE.Color(T.sun), fog: false, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
     [[30, 5.1, 0.4], [38, 3.6, 2.2], [46, 2.4, 4.4]].forEach(([r, arc, rot]) => { const q = new THREE.Mesh(new THREE.TorusGeometry(r, 0.35, 5, 70, arc), rm); q.position.y = 98; q.rotation.z = rot; q.renderOrder = -5; t.add(q); });
-    g.add(t); g.position.set((this.def.w * CELL) / 2, 0, near === 2 ? 0 : (this.def.h * CELL) / 2); this.group.add(g);
+    g.add(t); g.position.set((this.def.w * CELL) / 2, 0, this.farZ = near === 2 ? 0 : (this.def.core * CELL) / 2); this.group.add(this.far = g);
   }
 
   private interactives() {
     const b = this.b, std = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.6, metalness: 0.4 }), y = (x: number, z: number) => this.grid.visualAt(x, z);
     const add = (geos: THREE.BufferGeometry[], x: number, z: number, p: THREE.Object3D = this.group) => { const m = new THREE.Mesh(mergeGeometries(geos), std); m.castShadow = m.receiveShadow = true; m.position.set(x, y(x, z), z); p.add(m); return m; };
     // 鐘火：三腳架下吊著一口小鐘
-    this.bonfire = new THREE.Group();
-    const T = b.bonfire, legs = [0, 1, 2].map((i) => { const a = i * 2.09; return paint(new THREE.CylinderGeometry(0.03, 0.045, 1.9, 5), 0x3a2e24, Math.sin(a) * 0.33, 0.9, Math.cos(a) * 0.33, -Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36); });
+    for (const T of b.camps) { this.bonfire = new THREE.Group();
+    const legs = [0, 1, 2].map((i) => { const a = i * 2.09; return paint(new THREE.CylinderGeometry(0.03, 0.045, 1.9, 5), 0x3a2e24, Math.sin(a) * 0.33, 0.9, Math.cos(a) * 0.33, -Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36); });
     add([...legs, paint(new THREE.CylinderGeometry(0.07, 0.22, 0.32, 10), 0xb48a44, 0, 1.12, 0), paint(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 10), 0x7c5c2c, 0, 0.95, 0), ...[0, 1, 2, 3, 4, 5, 6].map((i) => paint(new THREE.IcosahedronGeometry(0.14, 0), 0x6a6458, Math.sin(i * 0.9) * 0.5, 0.05, Math.cos(i * 0.9) * 0.5))], T.x, T.z, this.bonfire);
-    this.group.add(this.bonfire); this.flame(T.x, y(T.x, T.z) + 0.38, T.z, 1.5, 0xffb050); this.b.torches.push({ x: T.x, y: y(T.x, T.z) - 0.8, z: T.z }); this.grid.solids.push({ x: T.x, z: T.z, r: 0.5 });
+    this.group.add(this.bonfire); this.flame(T.x, y(T.x, T.z) + 0.38, T.z, 1.5, 0xffb050); this.b.torches.push({ x: T.x, y: y(T.x, T.z) - 0.8, z: T.z }); this.grid.solids.push({ x: T.x, z: T.z, r: 0.5 }); }
     for (const n of b.notes) { add([paint(new THREE.BoxGeometry(0.5, 0.75, 0.16), 0x777260, 0, 0.36, 0, -0.18), paint(new THREE.BoxGeometry(0.7, 0.12, 0.4), 0x5c5848, 0, 0.05, 0)], n.x, n.z); this.flame(n.x, y(n.x, n.z) + 0.5, n.z, 0.6, 0x86b8ff); }
     for (const i of b.items) this.items.set(i.id, this.flame(i.x, y(i.x, i.z) + 0.5, i.z, 0.95, i.kind === 'embers' ? 0xffd890 : i.kind === 'shard' ? 0xffc040 : i.kind === 'rune' ? 0x7fe8d0 : 0xd8c0ff));
     if (this.guns) for (const c of b.chests) {
@@ -350,6 +354,8 @@ export class World {
 
   update(dt: number, time: number, p: THREE.Vector3, cam: THREE.Vector3) {
     this.wind.value = time; this.sky.position.copy(cam);
+    // 遠景跟著人往南退，但退得慢一點，一路走過去會覺得塔越來越近
+    this.far.position.z = this.farZ + Math.max(0, cam.z - this.def.core * CELL) * 0.8;
     // 陰影跟著玩家，並對齊網格避免閃爍
     const s = 48 / 1024, sx = Math.round(p.x / s) * s, sz = Math.round(p.z / s) * s;
     this.sun.target.position.set(sx, p.y, sz); this.sun.position.copy(this.sun.userData.d as THREE.Vector3).multiplyScalar(55).add(this.sun.target.position);

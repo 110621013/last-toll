@@ -16,6 +16,8 @@ export interface SaveData {
   chests?: Partial<Record<ChestId, GunId>>;
   /** 到過最遠的關卡。level 是目前所在，選關回頭時會比較小。讀取一律用 reachedLevel() */
   reached?: number;
+  /** 各關最後歇息的鐘火（由南到北的序號） */
+  camps?: Partial<Record<number, number>>;
   /** 各頭目累積打死玩家幾次 */
   deaths?: Record<string, number>;
   /** 作弊存檔：能力值任意調，武器與符文全開 */

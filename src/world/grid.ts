@@ -26,6 +26,8 @@ export class Grid {
   cells: Cell[];
   blocked = new Set<number>();
   solids: Solid[] = [];
+  /** 暫時消失的地板（第六關的機關） */
+  gone = new Set<number>();
   readonly w: number;
   readonly h: number;
   constructor(w: number, h: number, wallTop: number, wallMat: string, rough: number) {
@@ -50,6 +52,7 @@ export class Grid {
     if (!c || c.kind === 'wall') return BLOCKED;
     if (c.kind === 'pit') return PIT_Y;
     if (this.blocked.has(this.idx(cx, cz))) return BLOCKED;
+    if (this.gone.has(this.idx(cx, cz))) return PIT_Y;
     return this.inner(c, x, z, cx, cz);
   }
   /** 視覺高度，給鏡頭和視線判定用 */
@@ -57,7 +60,7 @@ export class Grid {
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     const c = this.cell(cx, cz);
     if (!c) return 6;
-    if (c.kind === 'pit') return PIT_Y;
+    if (c.kind === 'pit' || this.gone.has(this.idx(cx, cz))) return PIT_Y;
     return c.kind === 'wall' ? c.top : this.inner(c, x, z, cx, cz);
   }
 

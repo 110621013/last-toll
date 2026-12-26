@@ -25,11 +25,11 @@ for(const j of [0,1]){const e=arena('elaine');g.enemies=[];e.rig.root.visible=fa
 // 崩架與處決
 {const e=arena('knight');e.def.hyper;e.wait=99;e.addPosture(200);adv(.5);ok('posture break',e.state==='broken');const h=e.hp;e.pos.set(52,0,78.2);I.sim('light');adv(1.2);ok('riposte',h-e.hp>80||!e.alive,`-${h-e.hp|0}`)}
 // 輕攻擊連段打死空殼
-{const e=arena('husk');let n=0;for(;n<12&&e.alive;n++){P.hp=P.maxHp;P.stamina=100;g.lock=e;I.sim('light');adv(.45)}ok('kill husk',!e.alive,`swings~${n}`);ok('embers',g.save.embers===24)}
+{const e=arena('husk');let n=0;for(;n<12&&e.alive;n++){P.hp=P.maxHp;P.stamina=100;g.lock=e;I.sim('light');adv(.45)}ok('kill husk',!e.alive,`swings~${n}`);ok('embers',g.save.embers===12)}
 // 耐力耗盡、回復、破防
 {const e=arena('husk');g.enemies=[];P.stamina=5;I.sim('roll');adv(.05);const a=P.state;adv(.8);I.sim('roll');P.stamina=-5;P.stamDelay=1;adv(.05);ok('stamina gates roll',a==='roll'&&P.state!=='roll');adv(3);P.hp=20;const f=P.flasks;I.sim('heal');adv(1.2);ok('heal',P.hp===85&&P.flasks===f-1,`${P.hp}`);P.stamina=5;P.yaw=Math.PI;I.sim('guard',true);adv(.4);P.stamina=3;P.receive({dmg:30,posture:30,stamina:40,x:52,z:75,knock:3});ok('guard break',P.state==='broken');I.release('guard')}
 // 走圖：沿 BFS 走到拉桿、霧門（關門狀態）
-const walk=(tx,tz,max=150)=>{ // 玩家流程用物理移動
+const walk=(tx,tz,max=500)=>{ // 玩家流程用物理移動
  const G=g.world.grid,C=2;let t=0;const D=[[1,0],[-1,0],[0,1],[0,-1]];
  // 反向找路：正向 flow 後回溯
  const path=()=>{const f=G.flow(P.pos.x,P.pos.z,'player');let c=[Math.floor(tx/C),Math.floor(tz/C)],r=[c];if(f[G.idx(...c)]<0)return null;while(f[G.idx(...c)]>0){const v=f[G.idx(...c)];let nx=null;for(const[dx,dz]of D){const q=[c[0]+dx,c[1]+dz];if(!G.cell(...q))continue;if(f[G.idx(...q)]===v-1){const a=G.heightAt((q[0]+.5-dx*.49)*C,(q[1]+.5-dz*.49)*C),b=G.heightAt((c[0]+.5+dx*.49)*C,(c[1]+.5+dz*.49)*C);if(b-a<=1.1){nx=q;break}}}if(!nx)return null;c=nx;r.unshift(c)}return r};
@@ -38,9 +38,9 @@ const walk=(tx,tz,max=150)=>{ // 玩家流程用物理移動
  I.release('forward');adv(.4);return t<max?'ok '+t.toFixed(0)+'s':'timeout'};
 window.walk=walk;
 const names=[];
-for(let i=0;i<6;i++){lv(i);g.enemies.forEach(e=>{if(!e.isBoss){e.dispose()}});g.enemies=g.enemies.filter(e=>e.isBoss);P.hp=P.maxHp;const b=g.world.b;
- for(const it of b.items){const r=walk(it.x,it.z);I.sim('interact');adv(.2);ok(`L${i+1} item ${it.id}`,g.save.taken.includes(it.id),r)}
- const gt=b.gates[0];const r=walk(gt.lx,gt.lz+.0);I.sim('interact');adv(.2);ok(`L${i+1} lever`,g.world.gates[0].open,r);adv(2);
+for(let i=0;i<6;i++){lv(i);g.traps.dispose();g.enemies.forEach(e=>{if(!e.isBoss){e.dispose()}});g.enemies=g.enemies.filter(e=>e.isBoss);P.hp=P.maxHp;const b=g.world.b;
+ for(const it of [...b.items].sort((p,q)=>q.z-p.z)){const r=walk(it.x,it.z);I.sim('interact');adv(.2);ok(`L${i+1} item ${it.id}`,g.save.taken.includes(it.id),r)}
+ lv(i);g.traps.dispose();g.enemies.forEach(e=>{if(!e.isBoss)e.dispose()});g.enemies=g.enemies.filter(e=>e.isBoss);P.hp=P.maxHp;const b2=g.world.b;for(const gt of [...b2.gates].sort((p,q)=>q.lz-p.lz)){const r=walk(gt.lx,gt.lz);I.sim('interact');adv(.2);ok(`L${i+1} lever ${gt.id}`,g.world.gates.find(q=>q.def.id===gt.id).open,r)}adv(2);
  const r2=walk((b.bossDoor.x+2)*2,(b.bossDoor.z-1.5)*2);adv(.3);ok(`L${i+1} boss start`,g.boss.awake&&g.lock===g.boss,r2);
  // 頭目自己打 25 秒，確認不會卡死且玩家會受傷
  let dmg=0,st=new Set();adv(25,()=>{if(P.hp<P.maxHp-1){dmg+=P.maxHp-P.hp;P.hp=P.maxHp}if(P.state==='broken')P.posture=0;st.add(g.boss.state)});ok(`L${i+1} boss fights`,dmg>60,`${dmg|0} ${[...st]}`);
