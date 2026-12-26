@@ -9,6 +9,8 @@ const BUTTONS: [Action, string, number, number, number][] = [
   ['jump', '跳', 56, 32, 16], ['lock', '鎖定', 50, 94, 192], ['heal', '回復', 54, 186, 20], ['slide', '滑鏟', 54, 188, 88],
 ];
 const R = 52;
+/** 按著射擊或衝刺拖曳時，視角速度是平常滑動的幾倍 */
+const DRAG = 0.8;
 
 export const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
@@ -33,7 +35,7 @@ export class Touch {
       if (a === 'heal') this.heal = e; if (a === 'heavy') this.aim = e;
       e.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); e.setPointerCapture(ev.pointerId); e.classList.add('dn'); i.press(a); at = [ev.clientX, ev.clientY]; });
       // 射擊模式：按著射擊或衝刺的手指可以直接拖曳視角，單指就能壓槍
-      if (FPS && (a === 'light' || a === 'roll')) e.addEventListener('pointermove', (ev) => { if (!e.classList.contains('dn')) return; i.mx += (ev.clientX - at[0]) * 2.4; i.my += (ev.clientY - at[1]) * 1.8; at = [ev.clientX, ev.clientY]; });
+      if (FPS && (a === 'light' || a === 'roll')) e.addEventListener('pointermove', (ev) => { if (!e.classList.contains('dn')) return; i.mx += (ev.clientX - at[0]) * 2.4 * DRAG; i.my += (ev.clientY - at[1]) * 1.8 * DRAG; at = [ev.clientX, ev.clientY]; });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(n, () => { e.classList.remove('dn'); i.release(a); });
       L.append(e);
     }

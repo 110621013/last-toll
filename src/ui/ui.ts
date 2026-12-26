@@ -43,7 +43,7 @@ export class UI {
     });
   }
   get panelOpen() { return !!this.over; }
-  showHud(on: boolean) { this.hud.classList.toggle('hide', !on); }
+  showHud(on: boolean) { if (!on) this.scope.classList.add('hide'); this.hud.classList.toggle('hide', !on); }
 
   private set(p: HTMLElement, sel: string, k: number) { const s = `scaleX(${clamp(k, 0, 1)})`; p.querySelectorAll<HTMLElement>(`${sel} i, ${sel} b`).forEach((e) => { if (e.style.transform !== s) e.style.transform = s; }); }
   private project(o: THREE.Vector3): [number, number] | null { this.v.copy(o).project(this.g.cam.cam); return this.v.z > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1 ? null : [(this.v.x * 0.5 + 0.5) * innerWidth, (-this.v.y * 0.5 + 0.5) * innerHeight]; }
@@ -51,7 +51,7 @@ export class UI {
   // ── 射擊模式：準星、彈藥、擊殺訊息
   private cross = el('cross', '<i></i><i></i><i></i><i></i>'); private hitm = el('hitm', '<i></i><i></i><i></i><i></i>'); private ammo = el('ammo', '<b></b><span>／∞</span><small></small>'); private feed = el('feed'); private armed = false; private scope = el('scope hide', '<i></i><b></b>');
   private fpsHud() {
-    const F = this.g.fps!, p = this.g.player; if (!this.armed) { this.armed = true; this.hud.prepend(this.scope); this.hud.append(this.cross, this.hitm, this.ammo, this.feed); }
+    const F = this.g.fps!, p = this.g.player; if (!this.armed) { this.armed = true; this.root.prepend(this.scope); this.hud.append(this.cross, this.hitm, this.ammo, this.feed); }
     const sc = F.scoped && F.ads > 0.86 && !p.dead && p.state !== 'rest'; this.scope.classList.toggle('hide', !sc); if (sc) { const z = `${F.zoom.toFixed(1)}×`, b = this.scope.lastElementChild!; if (b.textContent !== z) b.textContent = z; }
     const px = (Math.tan((F.spread * Math.PI) / 180) / Math.tan((this.g.cam.cam.fov * Math.PI) / 360)) * innerHeight * 0.5; this.cross.style.setProperty('--gap', `${(px + 3).toFixed(1)}px`); this.cross.style.opacity = String(p.dead ? 0 : clamp(1 - F.ads * 1.6, 0, 1));
     this.hitm.style.opacity = String(clamp(F.mark.t / 0.15, 0, 1)); this.hitm.className = `hitm${F.mark.kill ? ' kill' : F.mark.head ? ' head' : ''}`;
