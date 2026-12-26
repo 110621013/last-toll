@@ -5,8 +5,11 @@ import { CHEAT } from '../core/save';
 import { GUNS, GUN_IDS, type GunId } from '../fps/guns';
 import { PARTS, PART_IDS, SLOTS, SLOT_IDS, loadout, missing, ownsPart, type PartId, type Slot } from '../fps/parts';
 import { clamp } from '../core/math';
-import type { Game } from '../game';
-import { RUNES, RUNE_IDS, SPECIAL, WEAPONS, WEAPON_IDS, equipped, inscribed, ownsRune, ownsWeapon, runeSlots } from '../weapons';
+import { ENEMIES } from '../actors/defs';
+import { LEVELS } from '../levels';
+import type { EnemyType } from '../levels/builder';
+import { BOSSES, type Game } from '../game';
+import { RUNES, RUNE_IDS, SPECIAL, WEAPONS, WEAPON_IDS, equipped, inscribed, ownsRune, ownsWeapon, reachedLevel, runeSlots } from '../weapons';
 
 const NAMES: Record<string, string> = { Mouse0: '左鍵', Mouse1: '中鍵', Mouse2: '右鍵', Mouse3: '側鍵（後）', Mouse4: '側鍵（前）', Space: '空白鍵', ShiftLeft: '左 Shift', ShiftRight: '右 Shift', ControlLeft: '左 Ctrl', ControlRight: '右 Ctrl', AltLeft: '左 Alt', AltRight: '右 Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
 export const keyName = (c: string) => NAMES[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '數字鍵盤 ');
@@ -102,8 +105,8 @@ export class UI {
   private on(n: HTMLElement, id: string, f: () => void) { n.querySelector(`[data-a="${id}"]`)?.addEventListener('click', () => { this.g.audio.play('ui'); f(); }); }
 
   title(hasSave: boolean) {
-    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll${this.g.fps ? '　射擊模式（使用獨立存檔）' : ''}${CHEAT ? '　作弊模式（使用獨立存檔）' : ''}</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}<button data-a="new">新的旅程</button>${this.g.fps ? `<button data-a="gun">槍：${this.g.fps.def.name}</button>` : ''}<button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。按住翻滾可衝刺，鎖定後左右滑動換目標。</div><div class="keys">${this.keyHelp()}</div>`);
-    this.on(n, 'cont', () => this.g.begin(false)); this.on(n, 'new', () => { if (!hasSave || n.querySelector('[data-a=new]')!.textContent === '確定覆蓋存檔？') this.g.begin(true); else n.querySelector('[data-a=new]')!.textContent = '確定覆蓋存檔？'; }); this.on(n, 'set', () => this.settings(() => this.title(hasSave))); this.on(n, 'gun', () => { this.g.fps!.swap(); n.querySelector('[data-a=gun]')!.textContent = `槍：${this.g.fps!.def.name}`; });
+    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll${this.g.fps ? '　射擊模式（使用獨立存檔）' : ''}${CHEAT ? '　作弊模式（使用獨立存檔）' : ''}</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}${hasSave && reachedLevel(this.g.save) ? '<button data-a="map">選擇關卡</button>' : ''}<button data-a="new">新的旅程</button>${this.g.fps ? `<button data-a="gun">槍：${this.g.fps.def.name}</button>` : ''}<button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。按住翻滾可衝刺，鎖定後左右滑動換目標。</div><div class="keys">${this.keyHelp()}</div>`);
+    this.on(n, 'cont', () => this.g.begin(false)); this.on(n, 'map', () => this.map(() => this.title(hasSave))); this.on(n, 'new', () => { if (!hasSave || n.querySelector('[data-a=new]')!.textContent === '確定覆蓋存檔？') this.g.begin(true); else n.querySelector('[data-a=new]')!.textContent = '確定覆蓋存檔？'; }); this.on(n, 'set', () => this.settings(() => this.title(hasSave))); this.on(n, 'gun', () => { this.g.fps!.swap(); n.querySelector('[data-a=gun]')!.textContent = `槍：${this.g.fps!.def.name}`; });
     this.open(n);
   }
   private settings(back: () => void) {
@@ -127,7 +130,8 @@ export class UI {
   bonfire(rested = false) {
     const g = this.g, s = g.save, cost = levelCost(s.lv), can = s.embers >= cost;
     const r = (k: 'vig' | 'end' | 'str', t: string, d: string) => `<div class="row"><span>${t} ${s[k]}<small>${d}</small></span><button data-a="${k}" ${can ? '' : 'disabled'}>提升</button></div>`;
-    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>${g.fps?.def.name ?? g.player.weapon.name}<small>${this.engraved()}</small></span><button data-a="arms">${g.fps ? '槍與配件' : '武器與銘刻'}</button></div><div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button></div></div>`);
+    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="row"><span>${g.fps?.def.name ?? g.player.weapon.name}<small>${this.engraved()}</small></span><button data-a="arms">${g.fps ? '槍與配件' : '武器與銘刻'}</button></div><div class="row"><span>歇息<small>${rested ? '已補滿生命與回復次數，敵人也回來了' : '補滿生命與回復次數，但小怪會全部重生'}</small></span><button data-a="rest" ${rested ? 'disabled' : ''}>歇息</button></div><div class="acts"><button data-a="ok">離開<span class="kb"> (Esc)</span></button>${reachedLevel(s) ? '<button data-a="map">前往其他關卡</button>' : ''}</div></div>`);
+    this.on(n, 'map', () => this.map(() => { this.bonfire(rested); this.over?.querySelector<HTMLElement>('[data-a=map]')?.focus(); }));
     for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.bonfire(rested); this.over?.querySelector<HTMLElement>(`[data-a="${k}"]:not(:disabled)`)?.focus(); });
     this.on(n, 'arms', () => this.arms(() => { this.bonfire(rested); this.over?.querySelector<HTMLElement>('[data-a=arms]')?.focus(); })); this.on(n, 'rest', () => g.restAtBonfire()); this.on(n, 'ok', () => g.resume()); this.open(n, () => g.resume());
     if (rested) n.querySelector<HTMLElement>('[data-a=ok]')?.focus();
@@ -151,6 +155,12 @@ export class UI {
     n.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { const r = b.dataset.r as (typeof have)[number]; g.inscribe(id, r); again(`[data-r=${r}]`); }));
     n.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => b.addEventListener('click', () => { g.cheatStat(b.dataset.c as 'vig', +b.dataset.n!); again(`[data-c=${b.dataset.c}][data-n="${b.dataset.n}"]`); }));
     this.on(n, 'back', back); this.open(n, back); n.querySelector<HTMLElement>('.list .sel')?.focus({ preventScroll: true });
+  }
+  /** 選關：去過的都能前往，打贏的頭目可以再戰 */
+  private map(back: () => void) {
+    const g = this.g, s = g.save, far = reachedLevel(s), title = g.mode === 'title';
+    const n = el('panel', `<div class="card"><h2>選擇關卡</h2>${LEVELS.map((d, i) => { if (i > far) return `<div class="row"><span>？？？<small>還沒到過</small></span></div>`; const won = s.bosses.includes(BOSSES[i]), here = !title && i === s.level, boss = ENEMIES[BOSSES[i] as EnemyType].name; return `<div class="row"><span>${d.name}<small>${here ? '目前所在，' : ''}${boss}${won ? '已擊敗' : '還在等你'}</small></span><span class="slots">${won ? `<button data-go="${i}" data-re="1">再戰</button>` : ''}<button data-go="${i}" ${here ? 'disabled' : ''}>前往</button></span></div>`; }).join('')}<p class="hint" style="margin-top:12px">等級、武器和撿到的東西都會保留。掉在地上還沒撿回的餘燼會消失。</p><div class="acts"><button data-a="back">返回</button></div></div>`);
+    n.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => { g.audio.play('ui'); g.travel(+b.dataset.go!, !!b.dataset.re); })); this.on(n, 'back', back); this.open(n, back);
   }
   /** 按鍵設定：點一格再按想要的鍵。同一個鍵只會屬於一個動作 */
   private bindings(back: () => void) {

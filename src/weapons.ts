@@ -104,8 +104,12 @@ export type RuneId = keyof typeof RUNES;
 export const RUNE_IDS = Object.keys(RUNES) as RuneId[];
 export const RUNE_SLOTS = 2;
 
+/** 到過最遠的關卡（0 起算）。舊存檔沒有 reached，就從目前關卡和打贏的頭目推算 */
+export const reachedLevel = (s: SaveData): number => Math.min(5, Math.max(s.cheat ? 5 : 0, s.level, s.reached ?? 0, ...s.bosses.map((b) => (b === 'nameless' ? 5 : WEAPON_IDS.findIndex((w) => WEAPONS[w].boss === b)))));
+/** 選關。refight 會讓那一關的頭目回來；已經拿到的武器、符文和到過的關卡都不受影響 */
+export function travelTo(s: SaveData, i: number, boss: string, refight: boolean) { s.reached = reachedLevel(s); s.level = Math.min(i, s.reached); if (refight) s.bosses = s.bosses.filter((b) => b !== boss); }
 /** 取得與否直接看存檔原有的頭目與道具紀錄，不另外存一份，舊存檔才不會對不上 */
-export const ownsWeapon = (s: SaveData, id: WeaponId) => !!s.cheat || !WEAPONS[id].boss || s.bosses.includes(WEAPONS[id].boss!) || s.level >= WEAPON_IDS.indexOf(id);
+export const ownsWeapon = (s: SaveData, id: WeaponId) => !!s.cheat || !WEAPONS[id].boss || s.bosses.includes(WEAPONS[id].boss!) || reachedLevel(s) >= WEAPON_IDS.indexOf(id);
 /** taken 記的是「撿過哪個點」，再查這趟旅程那個點放了什麼 */
 export const dropAt = (s: SaveData, spot: RuneId): RuneId => { const r = s.drops?.[spot]; return r && Object.hasOwn(RUNES, r) ? r : spot; };
 export const picked = (s: SaveData, id: RuneId) => RUNE_IDS.some((p) => dropAt(s, p) === id && s.taken.includes(p));

@@ -11,7 +11,7 @@ import { Audio } from './core/audio';
 import { Input } from './core/input';
 import { angDiff } from './core/math';
 import { FPS, backupSave, loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
-import { RUNES, WEAPONS, WEAPON_IDS, dropAt, rollDrops, toggleRune, upgradeSave, type RuneId, type WeaponId } from './weapons';
+import { RUNES, WEAPONS, WEAPON_IDS, dropAt, reachedLevel, rollDrops, travelTo, toggleRune, upgradeSave, type RuneId, type WeaponId } from './weapons';
 import { FPS_BIND, Fps } from './fps/fps';
 import { GUN_IDS, type GunId } from './fps/guns';
 import { PARTS, SLOTS, autoFit, fit, partOf, variedDrops, type PartId, type Slot } from './fps/parts';
@@ -22,13 +22,15 @@ import { GroundTell, Hazards } from './hazards';
 import { LEVELS } from './levels';
 import { Touch } from './ui/touch';
 import { UI, keyName } from './ui/ui';
-import type { Spawn } from './levels/builder';
+import { LevelBuilder, type Spawn } from './levels/builder';
 import { CELL } from './world/grid';
 import { World } from './world/world';
 
 type Mode = 'title' | 'play' | 'pause' | 'panel' | 'busy';
 const ITEM = { shard: '鐘火瓶碎片：回復次數 +1', stone: '磨刃石：攻擊力提升', embers: '餘燼', rune: '符文' };
 
+/** 每關的頭目，選關和再戰用 */
+export const BOSSES = LEVELS.map((d) => new LevelBuilder(d).boss.type as string);
 /** 遊戲主體：模式切換、關卡載入、互動、每幀更新 */
 export class Game {
   scene = new THREE.Scene(); renderer: THREE.WebGLRenderer; composer!: EffectComposer; private bloom?: UnrealBloomPass; private style!: StylePass;
@@ -164,6 +166,13 @@ export class Game {
     const { yaw } = this.player, at = this.player.pos.clone(), cy = this.cam.yaw; this.audio.play('rest');
     this.respawn(); this.player.pos.copy(at); this.player.yaw = yaw; this.cam.snap(cy); this.player.rest(); writeSave(this.save); this.ui.bonfire(true);
   }
+  /** 選關：標題和鐘火都能用 */
+  travel(i: number, refight: boolean) {
+    const go = () => { travelTo(this.save, i, BOSSES[i], refight); writeSave(this.save); this.spawned = 0; };
+    if (this.mode === 'title') { go(); this.begin(false); return; }
+    this.mode = 'busy'; this.input.enabled = false; this.ui.close(); this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
+    setTimeout(() => { if (g !== this.gen) return; go(); this.load(this.save.level); this.mode = 'panel'; this.enter(); }, 900);
+  }
   /** 換武器或改銘刻，在鐘火或角色頁進行 */
   equip(id: WeaponId) { this.save.weapon = id; this.player.equip(); this.audio.play('block', 0.5); writeSave(this.save); }
   inscribe(id: WeaponId, r: RuneId) { if (!toggleRune(this.save, id, r)) return false; this.player.applyStats(); this.audio.play('pickup'); writeSave(this.save); return true; }
@@ -179,7 +188,7 @@ export class Game {
     this.mode = 'busy'; this.input.enabled = false; this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
     setTimeout(() => {
       if (g !== this.gen) return;
-      if (this.save.level + 1 < LEVELS.length) { this.save.level++; writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
+      if (this.save.level + 1 < LEVELS.length) { this.save.level++; this.save.reached = reachedLevel(this.save); writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
       this.panel(() => this.ui.crawl('殘鐘', ['你把鐘舌掛了回去，握住鐘繩。這一次，它響了。', '山是青的，瓦是紅的。顏色一筆一筆回到原來的地方。', '墓園裡，歐恩在那座小小的墓前，說了再見。', '你等著忘記些什麼。可是什麼也沒有少。', '第一個守鐘人把名字拿回去了，鐘不再需要別人的。', '天亮的時候，塔頂有人探出頭來，對你笑，喊了你的名字。'], '回到標題', () => { writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
     }, 1400);
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newSave, type SaveData } from '../src/core/save';
 import { LEVELS } from '../src/levels';
 import { LevelBuilder, shuffleItems } from '../src/levels/builder';
-import { RUNES, RUNE_IDS, WEAPONS, WEAPON_IDS, bonus, equipped, inscribed, ownsRune, ownsWeapon, picked, rollDrops, toggleRune, upgradeSave } from '../src/weapons';
+import { RUNES, RUNE_IDS, WEAPONS, WEAPON_IDS, bonus, equipped, inscribed, ownsRune, ownsWeapon, picked, reachedLevel, travelTo, rollDrops, toggleRune, upgradeSave } from '../src/weapons';
 
 /** 加入武器之前的存檔長這樣 */
 const old = { level: 3, embers: 812, lv: 14, vig: 5, end: 4, str: 4, shards: 2, stones: 2, opened: ['g1', 'b1', 'c1'], taken: ['g-shard', 'b-stone', 'c-stone', 'c-shard'], bosses: ['gravedigger', 'severin', 'elaine'] } as SaveData;
@@ -46,4 +46,14 @@ describe('隨機分配', () => {
   it('關內換位只用原本的點，碎片和磨刃石不動', () => {
     for (const d of LEVELS) { const o = new LevelBuilder(d).items, key = (l: typeof o) => l.map((i) => `${i.x},${i.z}`).sort(); let moved = 0; for (let k = 1; k < 20; k++) { const n = new LevelBuilder(d).items; shuffleItems(n, k * 7919); expect(key(n)).toEqual(key(o)); n.forEach((i, j) => { if (i.x !== o[j].x || i.z !== o[j].z) { moved++; expect(['rune', 'embers']).toContain(i.kind); } }); } expect(moved).toBeGreaterThan(10); }
   });
+});
+describe('選關', () => {
+  const done: SaveData = { ...newSave(), level: 5, lv: 20, taken: ['r-keen'], bosses: ['gravedigger', 'severin', 'elaine', 'moren', 'helga', 'nameless'] };
+  it('破關的舊存檔可以回到任何一關，武器和進度都還在', () => {
+    const s = structuredClone(done); expect(reachedLevel(s)).toBe(5); travelTo(s, 0, 'gravedigger', false); expect([s.level, reachedLevel(s), s.lv]).toEqual([0, 5, 20]); expect(s.bosses).toEqual(done.bosses); expect(WEAPON_IDS.every((w) => ownsWeapon(s, w))).toBe(true);
+  });
+  it('再戰只讓那一關的頭目回來，不會收回武器', () => {
+    const s = structuredClone(done); travelTo(s, 1, 'severin', true); expect(s.bosses).not.toContain('severin'); expect(s.bosses.length).toBe(5); expect(ownsWeapon(s, 'longsword')).toBe(true); expect(reachedLevel(s)).toBe(5);
+  });
+  it('不能跳到還沒到過的關卡', () => { const s: SaveData = { ...newSave(), level: 2, bosses: ['gravedigger', 'severin'] }; travelTo(s, 5, 'nameless', false); expect(s.level).toBe(2); });
 });
