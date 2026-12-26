@@ -403,7 +403,7 @@ export class Enemy {
   }
   addPosture(v: number) {
     if (this.state === 'broken' || !this.alive) return;
-    this.posture += v; this.postureDelay = 2.2; this.showBar = 5;
+    this.posture += v / Math.sqrt(this.g.foe.hp); this.postureDelay = 2.2; this.showBar = 5;
     if (this.posture >= this.def.posture) {
       this.posture = this.def.posture; this.set('broken'); this.chained = false;
       this.pos.y = this.g.world.grid.heightAt(this.pos.x, this.pos.z);
@@ -414,7 +414,7 @@ export class Enemy {
   receive(dmg: number, posture: number, x: number, z: number, knock: number, crit = false, heavy = false, ap = 0): 'hit' | 'guard' | 'none' {
     if (!this.alive || this.state === 'dormant' || (this.isBoss && this.state === 'roar') || this.hidden) return 'none';
     const g = this.g, front = Math.abs(angDiff(this.yaw, Math.atan2(x - this.pos.x, z - this.pos.z))) < 1.2;
-    this.showBar = 5; this.lost = 0; dmg /= g.diff.hp;
+    this.showBar = 5; this.lost = 0; dmg /= g.diff.hp * g.foe.hp;
     if (!this.awake) { dmg *= 1.5; this.wake(); }
     if (this.stanceUp && !crit) { this.stanceUp = false; g.audio.play('perfect'); g.fx.burst(this.center(new THREE.Vector3()), 40, TELL_COLOR.wait, 6, 0.09, 0.4); g.cam.shake(0.2); g.stop(0.1); this.begin('riposte'); return 'guard'; }
     if (this.def.special === 'bomb') {

@@ -16,6 +16,8 @@ export interface SaveData {
   chests?: Partial<Record<ChestId, GunId>>;
   /** 到過最遠的關卡。level 是目前所在，選關回頭時會比較小。讀取一律用 reachedLevel() */
   reached?: number;
+  /** 第幾周目、破關過的最高周目、敵人倍率。讀取一律用 cycle.ts 的函式 */
+  cycle?: number; cleared?: number; foe?: { hp: number; dmg: number };
   /** 各關最後歇息的鐘火（由南到北的序號） */
   camps?: Partial<Record<number, number>>;
   /** 各頭目累積打死玩家幾次 */

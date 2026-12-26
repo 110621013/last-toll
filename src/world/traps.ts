@@ -48,7 +48,7 @@ export class Traps {
   /** 打到範圍內的玩家與小怪 */
   private strike(L: Live, dmg: number, knock: number, mob: number) {
     const g = this.g, p = g.player; if (this.inside(L, p.pos.x, p.pos.z, 0.1) && Math.abs(p.pos.y - L.y) < 2.2) p.receive({ dmg, posture: dmg, stamina: dmg, x: p.pos.x + Math.sin(p.yaw), z: p.pos.z + Math.cos(p.yaw), knock, unblockable: true });
-    for (const e of g.enemies) if (e.alive && !e.isBoss && !e.hidden && this.inside(L, e.pos.x, e.pos.z)) e.receive(mob * g.diff.hp, mob, L.x, L.z, 1);
+    for (const e of g.enemies) if (e.alive && !e.isBoss && !e.hidden && this.inside(L, e.pos.x, e.pos.z)) e.receive(mob * g.diff.hp * g.foe.hp, mob, L.x, L.z, 1);
   }
   update(dt: number) {
     const g = this.g, p = g.player; this.time += dt;
@@ -71,15 +71,15 @@ export class Traps {
         if ((at(C.period - 0.12) || at(C.period / 2 - 0.12)) && vol) g.audio.play('heavy', vol);
         const across = L.t.w > L.t.d, R = 6.9, s = Math.sin(a) * R, by = L.y + 7.85 - Math.cos(a) * R, bx = L.x + (across ? 0 : s), bz = L.z + (across ? -s : 0), dx = p.pos.x - bx, dz = p.pos.z - bz;
         if (Math.hypot(dx, dz) < 1.35 && by - p.pos.y < 2.4 && by - p.pos.y > -1) { const v = Math.sign(Math.cos((u / C.period) * Math.PI * 2)); if (p.receive({ dmg: 26, posture: 30, stamina: 30, x: p.pos.x - (across ? 0 : v), z: p.pos.z - (across ? -v : 0), knock: 9, unblockable: true }) === 'hit') g.audio.play('bell', 0.8); }
-        for (const e of g.enemies) if (e.alive && !e.isBoss && Math.hypot(e.pos.x - bx, e.pos.z - bz) < 1.2 && by - e.pos.y < 2 && L.tick <= 0) { L.tick = 1; e.receive(50 * g.diff.hp, 60, bx, bz, 3); } L.tick -= dt;
+        for (const e of g.enemies) if (e.alive && !e.isBoss && Math.hypot(e.pos.x - bx, e.pos.z - bz) < 1.2 && by - e.pos.y < 2 && L.tick <= 0) { L.tick = 1; e.receive(50 * g.diff.hp * g.foe.hp, 60, bx, bz, 3); } L.tick -= dt;
       } else if (L.t.kind === 'tide') {
         const rise = u < tell ? 0 : u < on ? (u - tell) / C.tell : clamp((C.period - u) / 1.5, 0, 1); L.o!.position.y = L.y - 0.1 + rise * 0.42; L.o!.visible = rise > 0.02;
         if (!close) continue; if (at(tell) && d < 6) { g.audio.play('gate', 0.4); g.ui.hint('水在漲，快到高處'); }
-        if (rise > 0.85 && this.inside(L, p.pos.x, p.pos.z) && p.pos.y < L.y + 0.2) { p.soaked = Math.max(p.soaked, 0.5); if ((L.tick -= dt) <= 0) { L.tick = 0.8; if (!p.dead) { p.hurt(6 * g.diff.dmg); g.audio.play('hurt', 0.4); } } }
+        if (rise > 0.85 && this.inside(L, p.pos.x, p.pos.z) && p.pos.y < L.y + 0.2) { p.soaked = Math.max(p.soaked, 0.5); if ((L.tick -= dt) <= 0) { L.tick = 0.8; if (!p.dead) { p.hurt(6 * g.diff.dmg * g.foe.dmg); g.audio.play('hurt', 0.4); } } }
       } else {
         const gone = u >= on, k = clamp((u - tell) / C.tell, 0, 1); if (gone !== !!L.gone) { L.gone = gone; for (const c of L.cells!) if (gone) g.world.grid.gone.add(c); else g.world.grid.gone.delete(c); if (vol && gone) g.audio.play('tellWait', vol); }
         const blink = gone ? 0 : k > 0 ? 0.55 + Math.sin(u * 24) * 0.25 : 1; (L.mats![0] as THREE.MeshStandardMaterial).opacity = u < 0.35 ? u / 0.35 : blink; L.o!.visible = !gone; L.mats![1].opacity = gone || !k ? 0 : 0.2 + k * 0.4;
-        if (gone && close) for (const e of g.enemies) if (e.alive && !e.isBoss && L.cells!.includes(g.world.grid.idx(Math.floor(e.pos.x / CELL), Math.floor(e.pos.z / CELL)))) e.receive(9999, 0, e.pos.x, e.pos.z, 0, true);
+        if (gone && close) for (const e of g.enemies) if (e.alive && !e.isBoss && L.cells!.includes(g.world.grid.idx(Math.floor(e.pos.x / CELL), Math.floor(e.pos.z / CELL)))) e.receive(1e6, 0, e.pos.x, e.pos.z, 0, true);
       }
     }
   }

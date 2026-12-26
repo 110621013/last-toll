@@ -292,7 +292,7 @@ export class Player {
   }
 
   receive(q: Hit): 'miss' | 'hit' | 'blocked' | 'perfect' {
-    const g = this.g, D = g.diff, h = { ...q, dmg: q.dmg * D.dmg, posture: q.posture * D.drain, stamina: q.stamina * D.drain };
+    const g = this.g, D = g.diff, h = { ...q, dmg: q.dmg * D.dmg * g.foe.dmg, posture: q.posture * D.drain, stamina: q.stamina * D.drain };
     if (this.dead || this.invuln > 0 || this.state === 'riposte' || this.state === 'rest') return 'miss';
     if (this.state === 'roll' && this.t > P.rollIFrame[0] && this.t < P.rollIFrame[1]) return 'miss';
     const a = Math.atan2(h.x - this.pos.x, h.z - this.pos.z), front = Math.abs(angDiff(this.yaw, a)) < P.guardArc;

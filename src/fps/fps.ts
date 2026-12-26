@@ -13,6 +13,8 @@ import { BARE, GUNS, GUN_IDS, ownedGuns, ownsGun, type GunDef, type GunId } from
 import { MOUNT, bx, shape, tube } from './models';
 import { PART_IDS, loadout, mods, type Mods, type PartId, type Slot } from './parts';
 
+/** 不拉槍機時，換彈只要走完前面這麼多 */
+const QUICK = 0.74;
 const RAD = Math.PI / 180, V = () => new THREE.Vector3();
 /** 兩點之間的一段手臂 */
 const limb = (a: [number, number, number], b: [number, number, number], r0: number, r1: number, c: number) => {
@@ -33,7 +35,7 @@ export class Fps {
   /** 瞄準程度 0～1、畫面晃動 */
   ads = 0; private bloom = 0; private shots = 0; private cd = 0; private since = 9;
   /** 換彈剩餘時間；拿槍動作剩餘時間 */
-  reloadT = 0; private filled = false; private drawT = 0; private autoT = 0; private stage = 0;
+  reloadT = 0; private filled = false; private drawT = 0; private autoT = 0; private stage = 0; /** 這次換彈前膛內是空的，最後要拉槍機 */ private dry = true;
   private models: Record<GunId, Model>; private vm = new THREE.Group(); private kick = 0; private roll = 0; private swayX = 0; private swayY = 0; private bob = 0; private py = 0; private pp = 0; private low = 0; private lift = 0;
   private flash: THREE.Sprite; private light = new THREE.PointLight(0xffb060, 0, 14, 1.8); private flashT = 0;
   private tracers: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number }[] = []; private shells: { m: THREE.Mesh; v: THREE.Vector3; t: number; spin: number }[] = []; private holes: THREE.InstancedMesh; private holeI = 0; private ti = 0; private si = 0;
@@ -77,6 +79,8 @@ export class Fps {
   }
   /** 換彈秒數、開鏡到定位約需幾秒 */
   get reloadTime() { return this.def.reload * this.mod.reload; }
+  /** 膛內還有子彈時的換彈秒數：插上彈匣就好，不必拉槍機 */
+  get quickTime() { return this.reloadTime * QUICK; }
   /** 逐顆裝彈時，裝一顆要多久 */
   get shellTime() { return (this.def.shell ?? 0) * this.mod.reload; }
   get adsTime() { return 2.6 / (BARE.ads * this.mod.ads); }
@@ -103,7 +107,7 @@ export class Fps {
   next(d = 1) { const l = ownedGuns(this.g.save); this.swap(l[(l.indexOf(this.id) + d + l.length) % l.length]); }
   /** 一趟只帶一把，只有標題和鐘火會呼叫 */
   swap(id: GunId) { if (id === this.id || !ownsGun(this.g.save, id)) return; this.id = id; this.zoom = 1; this.cd = 0; this.cutIn = false; this.refit(); this.reloadT = 0; this.drawT = this.def.draw; this.shots = 0; this.g.settings.gun = id; this.g.saveSettings(); this.g.audio.play('bolt', 0.7); }
-  private reload() { if (this.busy || this.ammo[this.id] >= this.mod.mag) return; this.reloadT = this.def.shell ? this.shellTime + 0.25 : this.reloadTime; this.filled = false; this.stage = 0; }
+  private reload() { if (this.busy || this.ammo[this.id] >= this.mod.mag) return; this.reloadT = this.def.shell ? this.shellTime + 0.25 : (this.dry = this.ammo[this.id] <= 0) ? this.reloadTime : this.quickTime; if (this.def.shell) this.dry = this.ammo[this.id] <= 0; this.filled = false; this.stage = 0; }
 
   /** 想開槍或開鏡時不能衝刺，跑步會自動停下來 */
   get shooting() { const i = this.g.input; return !this.busy && (i.held('light') || i.held('heavy')); }
@@ -114,11 +118,11 @@ export class Fps {
     const able = p.state === 'move' && !p.sprinting && !p.dead;
     if (this.reloadT > 0 && !p.dead && D.shell) {
       // 逐顆裝：裝到一半重新按下射擊就停手，已經裝進去的照算
-      this.reloadT -= dt; if (this.ammo[this.id] > 0 && i.peek('light')) { this.reloadT = 0; this.cd = 0.2; this.cutIn = true; i.take('light'); g.audio.play('pump'); }
-      else if (this.reloadT <= 0) { this.ammo[this.id]++; g.audio.play('shellIn'); if (this.ammo[this.id] < this.mod.mag) this.reloadT = this.shellTime; else { this.reloadT = 0; this.cd = 0.4; this.pumpT = 0; g.audio.play('pump'); } }
+      this.reloadT -= dt; if (this.ammo[this.id] > 0 && i.peek('light')) { this.reloadT = 0; this.cd = 0.2; this.cutIn = true; i.take('light'); if (this.dry) { this.pumpT = 0; g.audio.play('pump'); } else this.cd = 0.08; }
+      else if (this.reloadT <= 0) { this.ammo[this.id]++; g.audio.play('shellIn'); if (this.ammo[this.id] < this.mod.mag) this.reloadT = this.shellTime; else { this.reloadT = 0; if (this.dry) { this.cd = 0.4; this.pumpT = 0; g.audio.play('pump'); } else this.cd = 0.12; } }
     } else if (this.reloadT > 0 && !p.dead) {
-      this.reloadT -= dt; const u = 1 - this.reloadT / this.reloadTime, at = [[0.18, 'magOut'], [0.55, 'magIn'], [0.8, 'bolt']] as const;
-      if (this.stage < 3 && u >= at[this.stage][0]) { g.audio.play(at[this.stage][1]); this.stage++; }
+      this.reloadT -= dt; const u = (this.dry ? 1 : QUICK) - this.reloadT / this.reloadTime, at = [[0.18, 'magOut'], [0.55, 'magIn'], [0.8, 'bolt']] as const;
+      if (this.stage < (this.dry ? 3 : 2) && u >= at[this.stage][0]) { g.audio.play(at[this.stage][1]); this.stage++; }
       if (!this.filled && u >= 0.6) { this.filled = true; this.ammo[this.id] = this.mod.mag; }
     }
     const aim = able && !this.busy && i.held('heavy'); this.ads += (+aim - this.ads) * damp(aim ? BARE.ads * this.mod.ads : 15, dt); i.take('heavy');
@@ -237,7 +241,7 @@ export class Fps {
     this.swayX += (clamp(dy * 1.4, -0.09, 0.09) - this.swayX) * k; this.swayY += (clamp(dp * 1.4, -0.07, 0.07) - this.swayY) * k; if (p.grounded) this.bob += dt * (2 + v * 1.9);
     this.kick *= 1 - damp(16, dt); this.roll *= 1 - damp(12, dt); this.low = lerp(this.low, p.sprinting || p.state === 'heal' ? 1 : 0, damp(11, dt)); this.lift = lerp(this.lift, p.grounded ? 0 : clamp(p.vel.y * 0.012, -0.05, 0.05), damp(10, dt));
     const w = (1 - A * 0.88) * clamp(v / 4.7, 0, 1.3), bx2 = Math.cos(this.bob) * 0.012 * w, by = -Math.abs(Math.sin(this.bob)) * 0.016 * w, draw = Math.max(0, this.drawT / D.draw), dr = draw * draw;
-    let rz = 0, ry = 0, rx = 0, oy = 0; const sh = D.shell && this.reloadT > 0 ? 1 - Math.min(1, this.reloadT / this.shellTime) : -1, u = this.reloadT > 0 && !D.shell ? 1 - this.reloadT / this.reloadTime : 0;
+    let rz = 0, ry = 0, rx = 0, oy = 0; const sh = D.shell && this.reloadT > 0 ? 1 - Math.min(1, this.reloadT / this.shellTime) : -1, u = this.reloadT > 0 && !D.shell ? (this.dry ? 1 : QUICK) - this.reloadT / this.reloadTime : 0;
     const env = (a: number, b: number, f = 0.09) => clamp((u - a) / f, 0, 1) * clamp((b - u) / f, 0, 1), sm = (x: number) => x * x * (3 - 2 * x);
     const grip = this.kit.grip; M.hand.position.copy(M.home); if (grip) { M.hand.position.y = MOUNT[this.id].grip[0] - (grip === 'vertical' ? 0.055 : 0.02); M.hand.position.z = MOUNT[this.id].grip[1] + (grip === 'vertical' ? 0 : 0.02); } M.mag.position.set(0, 0, 0); M.mag.visible = true;
     // 逐顆裝：槍身側翻，左手從下面拿一顆往彈倉口推
@@ -245,11 +249,11 @@ export class Fps {
     if (D.shell) { rz -= 0.38 * this.load; ry += 0.16 * this.load; rx += 0.22 * this.load; if (sh >= 0) { const push = sm(clamp((sh - 0.35) / 0.45, 0, 1)); M.hand.position.lerp(new THREE.Vector3(-0.02 * (1 - push), lerp(-0.24, -0.045, push), lerp(0.02, -0.12, push)), this.load); } }
     if (u) {
       // 換彈：槍身側翻 → 左手拔彈匣 → 插上新的 → 拉槍機
-      const tilt = sm(env(0, 0.95, 0.13)); rz = -0.42 * tilt; ry = 0.22 * tilt; rx = 0.2 * tilt; oy = -0.035 * tilt;
+      const tilt = sm(env(0, this.dry ? 0.95 : QUICK, 0.13)); rz = -0.42 * tilt; ry = 0.22 * tilt; rx = 0.2 * tilt; oy = -0.035 * tilt;
       const out = sm(clamp((u - 0.17) / 0.12, 0, 1)), back = sm(clamp((u - 0.4) / 0.16, 0, 1)), off = out * (1 - back), grab = sm(clamp(u / 0.13, 0, 1)) * (1 - sm(clamp((u - 0.6) / 0.1, 0, 1)));
       M.mag.position.set(-0.06 * off, -0.5 * off, 0.1 * off); M.mag.visible = !(u > 0.31 && u < 0.37);
       const m = M.grab.clone().add(M.mag.position); M.hand.position.lerp(m, grab);
-      const bolt = env(0.7, 0.92, 0.07); M.hand.position.lerp(new THREE.Vector3(this.id === 'ak' ? 0.05 : -0.01, 0.12, 0.0 + 0.06 * sm(clamp((u - 0.79) / 0.05, 0, 1))), sm(bolt)); this.kick = Math.max(this.kick, u > 0.55 && u < 0.58 ? 0.35 : 0);
+      const bolt = this.dry ? env(0.7, 0.92, 0.07) : 0; M.hand.position.lerp(new THREE.Vector3(this.id === 'ak' ? 0.05 : -0.01, 0.12, 0.0 + 0.06 * sm(clamp((u - 0.79) / 0.05, 0, 1))), sm(bolt)); this.kick = Math.max(this.kick, u > 0.55 && u < 0.58 ? 0.35 : 0);
     }
     // 栓動槍：打完一發往後拉、再推回去
     if (M.act && D.bolt) { const c = this.since < 0.95 && !u ? this.since : 0, back = sm(clamp((c - 0.26) / 0.16, 0, 1)) * (1 - sm(clamp((c - 0.55) / 0.18, 0, 1))), up = sm(clamp((c - 0.16) / 0.1, 0, 1)) * (1 - sm(clamp((c - 0.73) / 0.12, 0, 1))); M.act.position.set(0, 0, back * 0.075); M.act.rotation.z = up * 0.9; M.act.position.y = up * 0.012; rz += up * 0.14 * (1 - A); rx += up * 0.05; }

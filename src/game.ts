@@ -16,6 +16,7 @@ import { FPS_BIND, Fps } from './fps/fps';
 import { GUNS, gunIn, ownsGun, rollChests, type GunId } from './fps/guns';
 import { PARTS, SLOTS, autoFit, dress, fit, partOf, variedDrops, type PartId, type Slot } from './fps/parts';
 import { Flask } from './flask';
+import { clearedOf, cycleOf, foeOf, reward, startCycle, type Foe } from './cycle';
 import { Fx } from './fx';
 import { setPainted, signal } from './signal';
 import { StylePass } from './style';
@@ -33,6 +34,7 @@ const ITEM = { shard: '鐘火瓶碎片：回復次數 +1', stone: '磨刃石：�
 
 /** 每關的頭目，選關和再戰用 */
 export const BOSSES = LEVELS.map((d) => new LevelBuilder(d).boss.type as string);
+const EMBERS: ReadonlySet<string> = new Set(LEVELS.flatMap((d) => new LevelBuilder(d).items.filter((i) => i.kind === 'embers').map((i) => i.id)));
 /** 地圖拉長後小怪變三倍，餘燼打折，等級才不會衝得比頭目快太多 */
 const MOB_EMBERS = 0.5;
 /** 該從哪個鐘火醒來。舊存檔沒有紀錄：在舊區域拿過東西或開過閘門，就從舊起點（最後一個鐘火）開始 */
@@ -108,7 +110,7 @@ export class Game {
     this.player.equip(); this.fps?.refit(); this.load(this.save.level); this.warm(); this.enter();
     if (up && (up.weapons || up.runes)) this.ui.toast(`進度已沿用，補上 ${up.weapons} 把武器、${up.runes} 枚符文。按 ${keyName(this.input.keys.menu[0] ?? '')} 可以更換`);
   }
-  private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience(d.root); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
+  private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience(d.root); this.ui.showBanner('', d.name, cycleOf(this.save) > 1 ? `${cycleOf(this.save)} 周目　${d.sub}` : d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
   resume() { if (this.mode === 'busy') return; if (this.player.state === 'rest') this.player.stand(); this.ui.close(); this.mode = 'play'; this.input.clear(); this.input.enabled = true; this.grab(); }
   /** 鎖定滑鼠。剛按過 Esc 的一秒多內瀏覽器會拒絕，所以隔一下自動再試，不然滑鼠碰到螢幕邊緣視角就卡住 */
   private grab(left = 6) {
@@ -122,6 +124,7 @@ export class Game {
   private panel(f: () => void) { this.mode = 'panel'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); f(); if (!this.noLock) document.exitPointerLock?.(); }
 
   load(i: number) {
+    this.tune();
     this.traps?.dispose(); this.world?.dispose(); this.fx.clear(); this.hazards.clear(); this.stain?.o.removeFromParent(); this.stain = undefined;
     const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high', this.save.seed ? this.save.seed + i * 7919 : 0, FPS); this.traps = new Traps(this); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art, d.theme.fade ?? 0); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
     this.fps?.clear(); this.flow = new Int16Array(d.w * d.h);
@@ -142,6 +145,9 @@ export class Game {
   }
 
   // ───── 戰鬥輔助 ─────
+  /** 周目的敵人倍率，載入存檔或調整後呼叫 tune 更新 */
+  foe: Foe = { hp: 1, dmg: 1 };
+  tune(f?: Foe) { if (f) { this.save.foe = f; writeSave(this.save); } this.foe = foeOf(this.save); }
   /** 目前難度的倍率，切換後立即生效 */
   get diff() { return DIFFICULTY[this.settings.difficulty] ?? DIFFICULTY.normal; }
   observe(act: string) { for (const e of this.enemies) e.observe(act); }
@@ -153,9 +159,9 @@ export class Game {
   stop(t: number) { this.freeze = Math.max(this.freeze, t); }
   slow(t: number, k: number) { this.slowT = t; this.slowK = k; }
   onEnemyDeath(e: Enemy) {
-    this.save.embers += Math.round(e.def.embers * (e.isBoss ? 1 : MOB_EMBERS) * (1 + this.player.bonus.embers)); this.audio.play('crit', 0.5);
+    this.save.embers += Math.round(e.def.embers * (e.isBoss ? 1 : MOB_EMBERS) * reward(this.foe) * (1 + this.player.bonus.embers)); this.audio.play('crit', 0.5);
     if (!e.isBoss) return;
-    this.save.bosses.push(e.spawn.type); this.bossFight = false; this.audio.boss(false); this.hazards.clear(); this.world.lockArena(false); this.world.fog.visible = false; this.world.exit.visible = true; writeSave(this.save);
+    this.save.bosses.push(e.spawn.type); this.save.cleared = clearedOf(this.save); this.bossFight = false; this.audio.boss(false); this.hazards.clear(); this.world.lockArena(false); this.world.fog.visible = false; this.world.exit.visible = true; writeSave(this.save);
     if (this.fps) for (const q of this.enemies) if (q !== e && q.alive && this.world.inArena(q.pos.x, q.pos.z)) q.die();
     const won = !this.fps && WEAPON_IDS.find((w) => WEAPONS[w].boss === e.spawn.type); if (won) this.ui.toast(`獲得武器：${WEAPONS[won].name}。在角色頁更換`);
     this.slow(1.2, 0.25); this.audio.play('bell'); this.ui.showBanner('win', '鐘聲歸位', e.def.boss!.title, 4.5);
@@ -177,9 +183,12 @@ export class Game {
     const { yaw } = this.player, at = this.player.pos.clone(), cy = this.cam.yaw; this.audio.play('rest');
     this.respawn(); this.player.pos.copy(at); this.player.yaw = yaw; this.cam.snap(cy); this.player.rest(); writeSave(this.save); this.ui.bonfire(true);
   }
-  /** 選關：標題和鐘火都能用 */
-  travel(i: number, refight: boolean) {
-    const go = () => { travelTo(this.save, i, BOSSES[i], refight); writeSave(this.save); this.spawned = 0; };
+  /** 選關：標題和鐘火都能用。破關之後，去到哪一關那裡的頭目都會重生 */
+  travel(i: number, refight: boolean) { this.depart(() => travelTo(this.save, i, BOSSES[i], refight || clearedOf(this.save) > 0)); }
+  /** 開始新的周目 */
+  newCycle(n: number, foe: Foe) { this.depart(() => startCycle(this.save, n, foe, EMBERS)); }
+  private depart(change: () => void) {
+    const go = () => { change(); writeSave(this.save); this.spawned = 0; };
     if (this.mode === 'title') { go(); this.begin(false); return; }
     this.mode = 'busy'; this.input.enabled = false; this.ui.close(); this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
     setTimeout(() => { if (g !== this.gen) return; go(); this.load(this.save.level); this.mode = 'panel'; this.enter(); }, 900);
