@@ -15,9 +15,9 @@ import { RUNES, WEAPONS, WEAPON_IDS, toggleRune, upgradeSave, type RuneId, type 
 import { FPS_BIND, Fps } from './fps/fps';
 import { GUN_IDS } from './fps/guns';
 import { Fx } from './fx';
-import { setPainted } from './signal';
+import { setPainted, signal } from './signal';
 import { StylePass } from './style';
-import { Hazards } from './hazards';
+import { GroundTell, Hazards } from './hazards';
 import { LEVELS } from './levels';
 import { Touch } from './ui/touch';
 import { UI, keyName } from './ui/ui';
@@ -89,12 +89,17 @@ export class Game {
     if (fresh) { this.save = newSave(); writeSave(this.save); }
     const up = upgradeSave(this.save);
     if (up) { backupSave(this.save); this.save = up.save; writeSave(this.save); }
-    this.player.equip(); this.load(this.save.level); this.enter();
+    this.player.equip(); this.load(this.save.level); this.warm(); this.enter();
     if (up && (up.weapons || up.runes)) this.ui.toast(`進度已沿用，補上 ${up.weapons} 把武器、${up.runes} 枚符文。按 ${keyName(this.input.keys.menu[0] ?? '')} 可以更換`);
   }
   private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience(d.root); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
   resume() { if (this.mode === 'busy') return; if (this.player.state === 'rest') this.player.stand(); this.ui.close(); this.mode = 'play'; this.input.clear(); this.input.enabled = true; this.grab(); }
-  private grab() { if (this.noLock) return; try { const r = this.input.el.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(() => { /* 瀏覽器限制重新鎖定的間隔，點一下畫面即可 */ }); } catch { /* 同上 */ } }
+  /** 鎖定滑鼠。剛按過 Esc 的一秒多內瀏覽器會拒絕，所以隔一下自動再試，不然滑鼠碰到螢幕邊緣視角就卡住 */
+  private grab(left = 6) {
+    if (this.noLock || document.pointerLockElement) return;
+    const again = () => { if (left > 0) setTimeout(() => { if (this.mode === 'play') this.grab(left - 1); }, 300); };
+    try { const r = this.input.el.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(again); } catch { again(); }
+  }
   pause() { this.mode = 'pause'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); this.ui.pause(); }
   /** 角色頁：遊戲暫停，可看數值、換武器、改銘刻 */
   status() { if (this.mode !== 'play' || this.player.dead) return; this.audio.play('ui'); this.panel(() => this.ui.arms(() => this.resume())); }
@@ -134,6 +139,7 @@ export class Game {
     this.save.embers += Math.round(e.def.embers * (1 + this.player.bonus.embers)); this.audio.play('crit', 0.5);
     if (!e.isBoss) return;
     this.save.bosses.push(e.spawn.type); this.bossFight = false; this.audio.boss(false); this.hazards.clear(); this.world.lockArena(false); this.world.fog.visible = false; this.world.exit.visible = true; writeSave(this.save);
+    if (this.fps) for (const q of this.enemies) if (q !== e && q.alive && this.world.inArena(q.pos.x, q.pos.z)) q.die();
     const won = !this.fps && WEAPON_IDS.find((w) => WEAPONS[w].boss === e.spawn.type); if (won) this.ui.toast(`獲得武器：${WEAPONS[won].name}。在角色頁更換`);
     this.slow(1.2, 0.25); this.audio.play('bell'); this.ui.showBanner('win', '鐘聲歸位', e.def.boss!.title, 4.5);
     const g = this.gen; setTimeout(() => { if (g === this.gen) this.ui.lines(this.world.def.outro, 4.2); }, 4200);
@@ -207,11 +213,19 @@ export class Game {
     if (this.lock && (!this.lock.alive || (!this.lock.isBoss && this.lock.pos.distanceTo(p) > 23))) this.lock = this.lock.alive ? undefined : pick(1.6);
     if (this.player.dead) this.lock = undefined;
   }
+  private warmed?: THREE.Group;
+  /** 特效用完就銷毀，連帶把著色器也丟掉，下次要重新編譯就會頓一下。先編好並各留一份，之後都不用再編 */
+  private warm() {
+    if (this.warmed) return; const w = this.warmed = new THREE.Group(), q = new THREE.PlaneGeometry(0.01, 0.01), std = { flatShading: true };
+    const add = (m: THREE.Material) => w.add(new THREE.Mesh(q, m)); for (const side of [THREE.DoubleSide, THREE.FrontSide]) add(signal(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side })));
+    add(new THREE.MeshBasicMaterial()); add(new THREE.MeshStandardMaterial(std)); add(new THREE.MeshStandardMaterial()); add(new THREE.MeshStandardMaterial({ ...std, vertexColors: true })); add(new THREE.MeshStandardMaterial({ ...std, vertexColors: true, transparent: true })); w.add(new GroundTell(this.scene, 1, 4, 0, 0).m); w.add(new THREE.Sprite(signal(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false }))));
+    const t = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.composer.readBuffer); this.renderer.compile(w, this.cam.cam, this.scene); this.renderer.setRenderTarget(t);
+  }
   private updateFlow() { const p = this.player.pos, c = this.world.grid.idx(Math.floor(p.x / CELL), Math.floor(p.z / CELL)); if (c !== this.flowCell && this.player.grounded) { this.flowCell = c; this.world.grid.flow(p.x, p.z, 'enemy', this.flow); } }
   private checkBoss() {
     const b = this.boss; if (!b?.alive || this.bossFight || this.player.dead) return;
     if (this.world.inArena(this.player.pos.x, this.player.pos.z, 0.6)) { this.bossFight = true; this.world.lockArena(true); b.wake(); this.audio.boss(true); this.audio.play('roar'); this.ui.subtitle(b.def.boss!.line, 4); if (!this.fps) this.lock = b;
-      if (!this.save.level) { this.ui.toast(this.fps ? '金光：翻滾或走開' : '金光：可以格擋'); this.ui.toast('藍光：跳起來'); this.ui.toast('紅光：擋不住，翻滾避開'); } }
+      if (!this.save.level) { this.ui.toast(this.fps ? '金光：跑開' : '金光：可以格擋'); this.ui.toast('藍光：跳起來'); this.ui.toast(this.fps ? '紅光：範圍大，快跑' : '紅光：擋不住，翻滾避開'); if (this.fps) this.ui.toast('飛過來的東西可以打掉'); } }
   }
 
   // ───── 每幀 ─────

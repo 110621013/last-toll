@@ -32,10 +32,21 @@ export class Input {
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('mousedown', (e) => { if (this.enabled && !this.noMouse) { this.on('Mouse' + e.button); if (e.button === 1) e.preventDefault(); } });
     addEventListener('mouseup', (e) => this.down.delete('Mouse' + e.button));
-    addEventListener('mousemove', (e) => { if (this.enabled && !this.noMouse) { this.mx += e.movementX; this.my += e.movementY; } });
+    addEventListener('mousemove', (e) => { if (this.enabled && !this.noMouse) this.move(e.movementX, e.movementY); });
+    document.addEventListener('pointerlockchange', () => { this.quiet = performance.now() + 90; this.pace = 0; this.odd = false; });
     addEventListener('wheel', (e) => { if (this.enabled) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('blur', () => this.clear());
+  }
+  private quiet = 0; private pace = 0; private odd = false;
+  /**
+   * 累積滑鼠位移，並濾掉假訊號。瀏覽器鎖定滑鼠時偶爾會送出一筆很大的位移（剛鎖定時也會），視角會突然甩開。
+   * 單獨一筆遠大於前後的就丟掉；真的快速甩動會連續好幾筆都大，第二筆起照常採用。
+   */
+  move(x: number, y: number) {
+    if (performance.now() < this.quiet) return;
+    const m = Math.hypot(x, y); if (m > 110 && m > this.pace * 5 + 60 && !this.odd) { this.odd = true; return; }
+    this.odd = m > 110 && this.odd; this.pace += (m - this.pace) * 0.35; this.mx += x; this.my += y;
   }
   /** 套用鍵位，沒設定的動作用預設值 */
   bind(custom?: Partial<Bindings>) {

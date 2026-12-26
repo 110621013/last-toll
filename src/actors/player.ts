@@ -95,7 +95,7 @@ export class Player {
         const was = this.guarding;
         this.guarding = !g.fps && i.held('guard') && this.grounded && this.stamina > -10;
         this.guardT = this.guarding ? (was ? this.guardT + dt : 0) : 99;
-        this.sprinting = i.held('roll') && this.rolled && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
+        this.sprinting = i.held('roll') && (g.fps ? this.soaked <= 0 && !g.fps.shooting : this.rolled) && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
         if (!i.held('roll')) this.rolled = false;
         if (this.sprinting) { this.stamina -= P.sprintCost * dt; this.stamDelay = 0.3; }
         const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run * Math.max(0.4, this.push) * (this.soaked > 0 ? 0.62 : 1) * (g.fps && !this.sprinting ? g.fps.pace : 1), k = damp(this.grounded ? 14 : 2.5, dt);
@@ -150,7 +150,8 @@ export class Player {
 
   private tryActions(w: THREE.Vector3): boolean {
     const g = this.g, i = g.input;
-    if (this.soaked > 0 && i.peek('roll')) { i.take('roll'); g.ui.hint('衣服浸濕了，暫時無法翻滾'); }
+    if (g.fps) { i.take('roll'); if (this.soaked > 0 && i.held('roll')) g.ui.hint('衣服浸濕了，暫時跑不快'); }
+    else if (this.soaked > 0 && i.peek('roll')) { i.take('roll'); g.ui.hint('衣服浸濕了，暫時無法翻滾'); }
     if (this.stamina > 0 && this.grounded && i.take('roll')) {
       g.observe('roll');
       this.spend(P.rollCost * (1 - this.bonus.roll)); this.set('roll'); this.rolled = true;

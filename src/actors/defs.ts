@@ -3,6 +3,8 @@ import type { SwingName } from './poses';
 import type { Body } from './creature';
 import type { Look } from './rig';
 
+/** stone／glob 是拋物線，落地會濺開；ember／bolt 是直線快彈 */
+export type ShotKind = 'arrow' | 'orb' | 'blade' | 'tide' | 'stone' | 'glob' | 'ember' | 'bolt';
 export interface EnemyAttack {
   swing: SwingName;
   /** 秒：預備（可看見的前搖）／判定／硬直 */
@@ -19,7 +21,7 @@ export interface EnemyAttack {
   leap?: boolean;
   /** 落地震波：max 半徑、連續次數 */
   wave?: { max: number; speed: number; dmg: number; count?: number };
-  shot?: { kind: 'arrow' | 'orb' | 'blade' | 'tide'; speed: number; homing?: number; n?: number; spread?: number };
+  shot?: { kind: ShotKind; speed: number; homing?: number; n?: number; spread?: number };
   /** 延遲爆發的圈，預設在玩家腳下。lanes：改成從自己往外的裂縫；linger：爆發後留在地上燒幾秒 */
   zones?: { n: number; r: number; delay: number; dmg: number; lanes?: number; linger?: number };
   /** 沉入地面，從玩家腳下竄出 */
@@ -35,6 +37,10 @@ export interface EnemyAttack {
   /** 召喚分身從不同方向突刺 */
   clones?: number;
   blink?: boolean;
+  /** 連發：shot 重複幾次、間隔幾秒 */
+  volley?: { count: number; gap: number };
+  /** 叫出小怪，場上同種不超過 max */
+  summon?: { type: EnemyType; n: number; max: number };
   /** 連段：打完有機率接下一招 */
   next?: [string, number];
 }

@@ -47,7 +47,7 @@ export class UI {
   private cross = el('cross', '<i></i><i></i><i></i><i></i>'); private hitm = el('hitm', '<i></i><i></i><i></i><i></i>'); private ammo = el('ammo', '<b></b><span>／∞</span><small></small>'); private feed = el('feed'); private armed = false;
   private fpsHud() {
     const F = this.g.fps!, p = this.g.player; if (!this.armed) { this.armed = true; this.hud.append(this.cross, this.hitm, this.ammo, this.feed); }
-    const px = (Math.tan((F.spread * Math.PI) / 180) / Math.tan((this.g.cam.cam.fov * Math.PI) / 360)) * innerHeight * 0.5; this.cross.style.setProperty('--gap', `${(px + 3).toFixed(1)}px`); this.cross.style.opacity = String(p.dead || p.state === 'roll' ? 0 : clamp(1 - F.ads * 1.6, 0, 1));
+    const px = (Math.tan((F.spread * Math.PI) / 180) / Math.tan((this.g.cam.cam.fov * Math.PI) / 360)) * innerHeight * 0.5; this.cross.style.setProperty('--gap', `${(px + 3).toFixed(1)}px`); this.cross.style.opacity = String(p.dead ? 0 : clamp(1 - F.ads * 1.6, 0, 1));
     this.hitm.style.opacity = String(clamp(F.mark.t / 0.15, 0, 1)); this.hitm.className = `hitm${F.mark.kill ? ' kill' : F.mark.head ? ' head' : ''}`;
     const n = F.ammo[F.id], t = F.reloadT > 0 ? '…' : String(n), b = this.ammo.firstElementChild as HTMLElement; if (b.textContent !== t) b.textContent = t; b.classList.toggle('low', n <= 8); const l = this.ammo.lastElementChild!, name = F.reloadT > 0 ? '換彈中' : F.def.name; if (l.textContent !== name) l.textContent = name;
   }
@@ -89,7 +89,7 @@ export class UI {
   /** 依目前鍵位產生操作說明 */
   private keyHelp() {
     const k = this.g.input.keys, j = (a: Action) => k[a].map(keyName).join(' / ') || '未設定';
-    if (this.g.fps) return ([[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], ['滑鼠', '瞄準'], [j('light'), '射擊'], [j('heavy'), '按住開鏡'], [j('guard'), '換彈'], [j('lock') + ' / 1 2', '換槍'], [j('roll'), '翻滾，按住衝刺'], [j('jump'), '跳躍'], [j('heal'), '回復'], [j('interact'), '互動'], [j('menu'), '角色與槍'], ['Esc', '選單']] as [string, string][]).map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
+    if (this.g.fps) return ([[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], ['滑鼠', '瞄準'], [j('light'), '射擊'], [j('heavy'), '按住開鏡'], [j('guard'), '換彈'], [j('lock') + ' / 1 2', '換槍'], [j('roll'), '衝刺'], [j('jump'), '跳躍'], [j('heal'), '回復'], [j('interact'), '互動'], [j('menu'), '角色與槍'], ['Esc', '選單']] as [string, string][]).map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
     const rows: [string, string][] = [[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], [`滑鼠 / ${keyName(k.camLeft[0] ?? '?')} ${keyName(k.camRight[0] ?? '?')}`, '視角，鎖定時換目標'], ...ACTIONS.slice(0, 9).map(([a, t]): [string, string] => [j(a), t]), ['Esc', '選單／離開']];
     return rows.map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
   }

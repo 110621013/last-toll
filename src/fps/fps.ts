@@ -38,7 +38,7 @@ function build(id: GunId) {
 }
 type Model = { root: THREE.Group; mag: THREE.Group; sight: number; muzzle: THREE.Object3D; hand: THREE.Group; home: THREE.Vector3 };
 
-/** 第一人稱射擊：開火、後座、換彈、槍的動作、命中判定。人物移動與翻滾沿用 Player */
+/** 第一人稱射擊：開火、後座、換彈、槍的動作、命中判定。人物移動沿用 Player，沒有翻滾和格擋，左 Shift 是衝刺 */
 export class Fps {
   id: GunId; ammo: Record<GunId, number> = { ak: GUNS.ak.mag, m4: GUNS.m4.mag };
   /** 後座造成的視角偏移（弧度），鏡頭會加上它 */
@@ -86,6 +86,8 @@ export class Fps {
   swap(id: GunId = this.id === 'ak' ? 'm4' : 'ak') { if (id === this.id) return; this.id = id; this.reloadT = 0; this.drawT = this.def.draw; this.shots = 0; this.g.settings.gun = id; this.g.saveSettings(); this.g.audio.play('bolt', 0.7); }
   private reload() { if (this.busy || this.ammo[this.id] >= this.def.mag) return; this.reloadT = this.def.reload; this.filled = false; this.stage = 0; }
 
+  /** 想開槍或開鏡時不能衝刺，跑步會自動停下來 */
+  get shooting() { const i = this.g.input; return !this.busy && (i.held('light') || i.held('heavy')); }
   /** 每個物理步呼叫：開火節奏與後座 */
   step(dt: number) {
     const g = this.g, i = g.input, p = g.player, D = this.def; this.cd -= dt; this.since += dt; if (this.drawT > 0) this.drawT -= dt;
@@ -142,6 +144,7 @@ export class Fps {
     let prop = false; for (const s of grid.solids) { if (!s.h) continue; const y = grid.visualAt(s.x, s.z), t = this.capsule(o, d, V().set(s.x, y, s.z), V().set(s.x, y + s.h, s.z), s.r * 0.85); if (t !== null && t < wall) { wall = t; prop = true; } }
     const hits: { e: Enemy; t: number; head: boolean }[] = []; for (const e of g.enemies) { if (!e.alive || e.hidden) continue; const h = this.hitbox(e, o, d); if (h && h.t < wall) hits.push({ e, ...h }); }
     hits.sort((a, b) => a.t - b.t);
+    const shot = g.hazards.shootDown(o, d, Math.min(wall, hits[0]?.t ?? 90)); if (shot !== null) { this.mark = { t: 0.12, kill: false, head: false }; return o.clone().addScaledVector(d, shot); }
     for (const { e, t, head } of hits) {
       const at = o.clone().addScaledVector(d, t); if (e.lit) { g.fx.burst(at, 6, 0xffc070, 3, 0.07, 0.25); return at; }
       const res = e.receive(D.dmg * g.player.atkMul * (e.isBoss ? 0.65 * (head ? 1 + (D.head - 1) * 0.5 : 1) : head ? D.head : 1), D.posture * (1 + g.player.bonus.posture) * (head ? 2 : 1), o.x, o.z, 0.12); if (res === 'none') continue;
@@ -170,7 +173,7 @@ export class Fps {
     // 視角移動時槍會慢半拍，走路時上下晃，瞄準時都收斂
     const dy = Math.atan2(Math.sin(c.yaw - this.py), Math.cos(c.yaw - this.py)), dp = c.pitch - this.pp; this.py = c.yaw; this.pp = c.pitch; const k = damp(10, dt);
     this.swayX += (clamp(dy * 1.4, -0.09, 0.09) - this.swayX) * k; this.swayY += (clamp(dp * 1.4, -0.07, 0.07) - this.swayY) * k; if (p.grounded) this.bob += dt * (2 + v * 1.9);
-    this.kick *= 1 - damp(16, dt); this.roll *= 1 - damp(12, dt); this.low = lerp(this.low, p.sprinting || p.state === 'roll' || p.state === 'heal' ? 1 : 0, damp(11, dt)); this.lift = lerp(this.lift, p.grounded ? 0 : clamp(p.vel.y * 0.012, -0.05, 0.05), damp(10, dt));
+    this.kick *= 1 - damp(16, dt); this.roll *= 1 - damp(12, dt); this.low = lerp(this.low, p.sprinting || p.state === 'heal' ? 1 : 0, damp(11, dt)); this.lift = lerp(this.lift, p.grounded ? 0 : clamp(p.vel.y * 0.012, -0.05, 0.05), damp(10, dt));
     const w = (1 - A * 0.88) * clamp(v / 4.7, 0, 1.3), bx2 = Math.cos(this.bob) * 0.012 * w, by = -Math.abs(Math.sin(this.bob)) * 0.016 * w, draw = Math.max(0, this.drawT / D.draw), dr = draw * draw;
     let rz = 0, ry = 0, rx = 0, oy = 0; const u = this.reloadT > 0 ? 1 - this.reloadT / D.reload : 0;
     const env = (a: number, b: number, f = 0.09) => clamp((u - a) / f, 0, 1) * clamp((b - u) / f, 0, 1), sm = (x: number) => x * x * (3 - 2 * x);

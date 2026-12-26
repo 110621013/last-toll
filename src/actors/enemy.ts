@@ -5,6 +5,7 @@ import type { Game } from '../game';
 import type { Spawn } from '../levels/builder';
 import { CELL } from '../world/grid';
 import { GroundTell } from '../hazards';
+import { FPS_MOVES } from '../fps/bosses';
 import { CUE, ENEMIES, TELL_COLOR, tellOf, type Tell, type EnemyAttack, type EnemyDef } from './defs';
 import { GUARD, POSES } from './poses';
 import { Creature, type AnyRig } from './creature';
@@ -25,13 +26,13 @@ export class Enemy {
   /** 手鐘留下的鐘印層數與剩餘秒數 */
   marks = 0; markT = 0;
   private home: THREE.Vector3; private homeYaw: number;
-  private hitDone = false; private fired = false; private waves = 0;
+  private hitDone = false; private fired = false; private waves = 0; private volleys = 0; private weave = 1; private weaveT = 0;
   private strafeDir = 1; private wait = 0; private postureDelay = 0;
   private knock = new THREE.Vector3(); private leapFrom = new THREE.Vector3(); private leapTo = new THREE.Vector3();
   private stepT = 0; private moveSpeed = 0; private fwd = 1; private side = 0; private spin = 0; private lost = 0;
 
   constructor(private g: Game, readonly spawn: Spawn) {
-    this.def = ENEMIES[spawn.type]; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
+    this.def = ENEMIES[spawn.type]; const more = g.fps && FPS_MOVES[spawn.type]; if (more) this.def = { ...this.def, attacks: { ...this.def.attacks, ...more } }; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
     this.pos.set(spawn.x, g.world.grid.heightAt(spawn.x, spawn.z), spawn.z);
     this.home = this.pos.clone(); this.yaw = this.homeYaw = spawn.yaw;
     this.hp = this.def.hp; this.radius = this.def.body ? { crab: 0.85, jelly: 0.45, slag: 0.6, pourer: 0.8, chime: 0.6 }[this.def.body] * (this.def.bodyScale ?? 1) : 0.4 * this.def.look.scale * Math.max(1, this.def.look.bulk);
@@ -176,7 +177,7 @@ export class Enemy {
 
   private sync(_dt: number) { this.rig.root.position.copy(this.pos); this.rig.root.position.y -= this.sink; this.rig.root.rotation.y = this.yaw + this.spin; }
 
-  private walk(dir: number, speed: number, dt: number, face = dir) {
+  private walk(dir: number, speed: number, dt: number, face: number = dir) {
     const m = (this.phase > 1 ? 1.15 : 1) * (this.g.fps ? 1.35 : 1);
     this.yaw = turn(this.yaw, face, dt * 6.5);
     const a = angDiff(this.yaw, dir); this.fwd = Math.cos(a); this.side = Math.sin(a);
@@ -220,7 +221,11 @@ export class Enemy {
     if (this.state === 'chase') {
       const want = D.ranged ? D.keep : D.keep;
       if (nav === null || (D.ranged && see && d < D.keep)) { this.strafeStart(); }
-      else if (d > want || !see) this.walk(nav, D.speed * (d > 7 ? 1.55 : 1), dt);
+      else if (d > want || !see) {
+        // 射擊模式的頭目會左右閃著靠近，不會直直走過來當靶
+        const zig = !!g.fps && this.isBoss && d > 6 && see; if (zig && (this.weaveT -= dt) <= 0) { this.weaveT = rand(0.7, 1.4); this.weave = -this.weave; }
+        this.walk(zig ? nav + this.weave * 0.75 : nav, D.speed * (d > 7 ? 1.55 : 1), dt, zig ? this.angP() : undefined);
+      }
       else this.strafeStart();
       this.rig.pose({}, dt, 10, this.moveSpeed, this.fwd, this.side);
       return;
@@ -245,7 +250,7 @@ export class Enemy {
   }
   begin(name: string) {
     this.set('attack'); this.atkName = name; this.atk = this.def.attacks[name];
-    this.hitDone = this.fired = false; this.waves = 0;
+    this.hitDone = this.fired = false; this.waves = 0; this.volleys = 0;
     this.leapFrom.copy(this.pos); this.leapTo.copy(this.pos); this.cued = false; this.windTime = this.atk.wind * (this.phase > 1 ? 0.95 : 1) * (this.hotT > 0 ? 0.8 : 1);
     if (this.atk.blink) {
       const g = this.g, p = g.player.pos;
@@ -289,7 +294,9 @@ export class Enemy {
   private attack(dt: number) {
     const g = this.g, a = this.atk!, p = g.player, sp = this.phase > 1 ? 0.95 : 1;
     const w = this.windTime, ac = a.active, r = a.recover * sp, t = this.t;
-    const locked = t < w && this.telegraph(a, t, w, dt);
+    const cued = t < w && this.telegraph(a, t, w, dt);
+    // 射擊模式沒有翻滾：早一點停止追蹤，讓玩家用跑的就來得及離開
+    const locked = cued || (!!g.fps && t < w && t > Math.max(w * 0.35, w - CUE - 0.3));
     this.spin = this.rig.swing(a.swing, t, w, ac, r, dt);
     if (t < w) {
       // 閃光之前會追著玩家轉向，閃光那一刻鎖定方向與落點
@@ -340,9 +347,10 @@ export class Enemy {
           if (res === 'perfect') { this.deflected(); return; }
         }
       }
-      if (!this.fired && (a.shot || a.zones || a.clones)) { this.fired = true; this.release(a); }
+      if (!this.fired && (a.shot || a.zones || a.clones || a.summon)) { this.fired = true; this.volleys = 1; this.release(a); }
     } else {
       if (this.tells.length || this.rig.tell) this.clearTells(); this.stanceUp = false;
+      if (a.volley && this.volleys < a.volley.count) { this.yaw = turn(this.yaw, this.angP(), dt * 5); if (t > w + this.volleys * a.volley.gap) { this.volleys++; this.release(a); g.audio.play(a.shot?.kind === 'bolt' ? 'm4' : 'shot', 0.6); } }
       if (!this.fired && (this.hotT > 0 && a.range > 0 || a.leap && this.def.special === 'split')) { this.fired = true; g.hazards.pool(this.pos.x + Math.sin(this.yaw) * (a.leap ? 0 : 2), this.pos.z + Math.cos(this.yaw) * (a.leap ? 0 : 2), 1.5, 3.2); }
       if (a.leap) this.pos.y = g.world.grid.heightAt(this.pos.x, this.pos.z);
       if (a.wave && this.waves < (a.wave.count ?? 1) && t > w + ac + this.waves * 1.0) {
@@ -364,6 +372,7 @@ export class Enemy {
 
   private release(a: EnemyAttack) {
     const g = this.g, p = g.player;
+    if (a.summon) { const S = a.summon; let have = g.enemies.filter((e) => e.alive && e.def === ENEMIES[S.type] && g.world.inArena(e.pos.x, e.pos.z)).length; for (let i = 0; i < S.n && have < S.max; i++, have++) { const an = this.angP() + (i - (S.n - 1) / 2) * 1.3, x = this.pos.x + Math.sin(an) * 3.2, z = this.pos.z + Math.cos(an) * 3.2; if (g.world.inArena(x, z, 0.8)) { g.addEnemy({ type: S.type, x, z, yaw: this.yaw }); g.fx.burst(new THREE.Vector3(x, this.pos.y + 0.5, z), 40, this.def.look.eye ?? 0xffc060, 4, 0.15, 0.8, 1.5); } } g.audio.play('roar', 0.5); }
     if (a.shot) {
       const o = this.center(new THREE.Vector3(), 0.72), n = a.shot.n ?? 1;
       const base = this.angP(), d = Math.max(1, this.distP()), vy = (p.pos.y + 1.1 - o.y) / d;

@@ -13,15 +13,15 @@ export class CameraRig {
   shake(v: number) { this.sh = Math.min(0.6, this.sh + v); }
   snap(yaw: number) { this.yaw = yaw; this.pitch = this.g.fps ? 0 : 0.16; this.feet = this.g.player.pos.y; this.focus.copy(this.g.player.pos).y += 1.55; this.dist = 5; }
   private eye = EYE; private tilt = 0; private feet = 0;
-  /** 第一人稱：眼睛在頭部，後座直接加在視角上。翻滾時壓低並側傾，不做整圈旋轉以免頭暈 */
+  /** 第一人稱：眼睛在頭部，後座直接加在視角上 */
   private first(dt: number) {
     const g = this.g, i = g.input, p = g.player, F = g.fps!, s = 0.0023 * g.settings.sens * (1 - F.ads * 0.35); this.t += dt;
     if (!p.dead) { this.yaw -= i.mx * s; this.pitch = clamp(this.pitch + i.my * s, -1.45, 1.45); const k = +i.held('camLeft') - +i.held('camRight'); this.turnV += (k * KEY_TURN * g.settings.sens - this.turnV) * damp(14, dt); this.yaw += this.turnV * dt; }
-    i.mx = i.my = 0; const u = p.state === 'roll' ? Math.sin(Math.min(1, p.t / 0.62) * Math.PI) : 0, side = Math.sign(p.vel.x * -Math.cos(this.yaw) + p.vel.z * Math.sin(this.yaw)) || 1;
-    const h = p.dead ? 0.3 : p.state === 'rest' ? 0.95 : p.state === 'broken' ? 1.05 : EYE - u * 0.95; this.eye += (h - this.eye) * damp(p.dead ? 5 : 20, dt); this.tilt += ((p.dead ? 1.1 : u * -0.3 * side + (p.state === 'stagger' ? 0.09 : 0)) - this.tilt) * damp(p.dead ? 5 : 16, dt);
+    i.mx = i.my = 0;
+    const h = p.dead ? 0.3 : p.state === 'rest' ? 0.95 : p.state === 'broken' ? 1.05 : EYE; this.eye += (h - this.eye) * damp(p.dead ? 5 : 20, dt); this.tilt += ((p.dead ? 1.1 : (p.state === 'stagger' ? 0.09 : 0)) - this.tilt) * damp(p.dead ? 5 : 16, dt);
     this.feet = Math.abs(p.pos.y - this.feet) > 1.5 || !p.grounded ? p.pos.y : this.feet + (p.pos.y - this.feet) * damp(18, dt);
     this.cam.position.set(p.pos.x, this.feet + this.eye, p.pos.z); this.cam.rotation.order = 'YXZ'; this.sh *= 1 - damp(8, dt); const q = this.sh * 0.05;
-    this.cam.rotation.set(clamp(-this.pitch + F.rx - u * 0.25, -1.55, 1.55) + Math.sin(this.t * 71) * q, this.yaw + Math.PI - F.ry + Math.sin(this.t * 63) * q, this.tilt + Math.sin(this.t * 57) * q);
+    this.cam.rotation.set(clamp(-this.pitch + F.rx, -1.55, 1.55) + Math.sin(this.t * 71) * q, this.yaw + Math.PI - F.ry + Math.sin(this.t * 63) * q, this.tilt + Math.sin(this.t * 57) * q);
     const fov = FOV + (FOV_ADS - FOV) * F.ads + (p.sprinting ? 5 : 0); if (Math.abs(this.cam.fov - fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * damp(18, dt); this.cam.updateProjectionMatrix(); }
   }
   update(dt: number) {
