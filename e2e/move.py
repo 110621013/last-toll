@@ -24,6 +24,8 @@ def f(pg):
         ok(q + ' 放開再按就能再衝', r['again'] and r['rolled'] == ('fps' not in q), r)
     r = ev(SLIDE); shot(pg, 'slide'); ok('沒在衝刺不會滑', not r['idle']); ok('衝刺中滑鏟', r['on'] and r['still'] and r['top'] > 9 and r['low'] > .5, r); ok('滑行時可射擊', r['shots'] >= 3, r['shots']); ok('朝移動方向（斜向）', r['dx'] > 2 and r['dz'] > 2)
     r = ev(END); ok('會停下、可再滑、可接跳躍', r['off'] and r['on'] and r['air'] and r['v'] > 8, r)
+    r = ev("()=>{const g=game,P=g.player,I=g.input,o=[];for(const press of [1,0]){I.clear();P.spawnAt(52,84,Math.PI);adv(1.5);g.cam.yaw=Math.PI;I.sim('forward',true);adv(.4);const x=P.pos.z;I.sim('jump');adv(.25);if(press)I.sim('slide');let s=false;adv(.9,()=>{s=s||P.sliding});o.push([s,Math.abs(P.pos.z-x)])}I.clear();return o}")
+    ok('空中按 C，落地朝前進方向滑鏟；沒按不會', r[0][0] and r[0][1] > 4 and not r[1][0], r)
     pg.goto(URL + '?debug'); ev(SETUP); pg.click('[data-a=cont]')
     r = ev(BLOCK); ok('擺設與閘門會擋箭，空地不會', len(r) >= 4 and all((d > 0) == (n == '空地') for n, d in r), r)
     r = ev(VOLLEY); ok('箭雨範圍貼在地面', all(abs(a - b) < .01 for a, b in r), r)

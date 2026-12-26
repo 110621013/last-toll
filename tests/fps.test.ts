@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadSettings, newSave } from '../src/core/save';
+import { loadSettings, newSave, swapHeal } from '../src/core/save';
 import { ENEMIES } from '../src/actors/defs';
 import { crowd } from '../src/fps/crowd';
 import { Input } from '../src/core/input';
@@ -89,8 +89,15 @@ describe('寶箱與新槍', () => {
   });
 });
 
-it.each([0, 1, 2, 3, 4, 5])('第 %i 關射擊模式小怪剛好兩倍，而且都站在走得到的地面', (i) => {
-  const b = new LevelBuilder(LEVELS[i]), all = crowd(b.grid, b.enemies), more = all.slice(b.enemies.length); expect(all.length).toBe(b.enemies.length * 2);
-  more.forEach((s, n) => { const o = b.enemies[n], h = b.grid.heightAt(s.x, s.z); expect(s.type).toBe(o.type); expect(Math.abs(h - b.grid.heightAt(o.x, o.z)), `${s.type} ${s.x / 2},${s.z / 2}`).toBeLessThan(0.7); expect(Math.hypot(s.x - o.x, s.z - o.z)).toBeLessThan(7); });
-  expect(more.filter((s, n) => Math.hypot(s.x - b.enemies[n].x, s.z - b.enemies[n].z) < 0.5).length).toBe(0);
+it.each([0, 1, 2, 3, 4, 5])('第 %i 關射擊模式小怪剛好兩倍、散開、站在走得到的平地', (i) => {
+  const b = new LevelBuilder(LEVELS[i]), n = b.enemies.length, all = crowd(b), more = all.slice(n), reach = b.grid.flow(b.spawn.x, b.spawn.z, 'player'); expect(all.length).toBe(n * 2);
+  const gap = more.map((s) => Math.min(...all.filter((e) => e !== s).map((e) => Math.hypot(e.x - s.x, e.z - s.z))));
+  expect(Math.min(...gap)).toBeGreaterThan(3); expect(gap.reduce((p, q) => p + q, 0) / n).toBeGreaterThan(5.5);
+  more.forEach((s, k) => { expect(s.type).toBe(b.enemies[k].type); expect(reach[b.grid.idx(Math.floor(s.x / 2), Math.floor(s.z / 2))]).toBeGreaterThanOrEqual(0); });
+  const D = b.bossDoor, x = (D.x + D.w / 2) * 2, z = (D.z + D.d + 1.2) * 2; expect(b.grid.heightAt(x, z), '王房門口可站').toBeLessThan(900); expect(b.grid.solids.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.36)).toBe(true);
+});
+it('回復鍵改 E：只換舊預設，而且只換一次', () => {
+  const s = { keys: { heal: ['KeyR'], guard: ['KeyE', 'Mouse3'] } } as unknown as Parameters<typeof swapHeal>[0];
+  expect(swapHeal(s).keys).toEqual({ heal: ['KeyE'], guard: ['KeyR', 'Mouse3'] }); s.keys = { heal: ['KeyR'], guard: ['KeyE'] }; expect(swapHeal(s).keys!.heal).toEqual(['KeyR']);
+  expect(swapHeal({ keys: { heal: ['KeyH'], guard: ['KeyE'] } } as never).keys!.heal).toEqual(['KeyH']);
 });

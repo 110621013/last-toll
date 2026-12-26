@@ -64,8 +64,8 @@ export const KEY_TURN = 2.3;
 /** 預設鍵位（KeyboardEvent.code，滑鼠為 Mouse0～4；3 是側鍵靠後、4 是側鍵靠前）。玩家可在設定裡改，每個動作最多兩個鍵 */
 export const KEYS = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  roll: ['ShiftLeft'], slide: ['KeyC'], jump: ['Space'], guard: ['KeyE', 'Mouse3'],
-  lock: ['Mouse1', 'KeyQ'], heal: ['KeyR'], interact: ['KeyF'],
+  roll: ['ShiftLeft'], slide: ['KeyC'], jump: ['Space'], guard: ['KeyR', 'Mouse3'],
+  lock: ['Mouse1', 'KeyQ'], heal: ['KeyE'], interact: ['KeyF'],
   light: ['Mouse0', 'KeyJ'], heavy: ['Mouse2', 'KeyK'],
   menu: ['Tab'],
   camLeft: ['KeyU'], camRight: ['KeyI'],

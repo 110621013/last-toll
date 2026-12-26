@@ -131,13 +131,16 @@ export class Game {
     this.respawn();
   }
   /** 重置敵人並把玩家放回鐘火 */
+  /** 直達頭目：在王房門口出生，死了也回到門口，直到坐下鐘火或離開這一關 */
+  private atDoor = false;
   private respawn() {
     const b = this.world.b, dead = this.save.bosses.includes(b.boss.type);
     this.enemies.forEach((e) => e.dispose()); this.born = []; this.fx.clear(); this.hazards.clear(); this.lock = undefined; this.bossFight = false; this.audio.boss(false);
-    this.enemies = (this.fps ? crowd(b.grid, b.enemies) : b.enemies).map((s) => new Enemy(this, s)); this.boss = undefined;
+    this.enemies = (this.fps ? crowd(b) : b.enemies).filter((s) => !this.atDoor || dead || Math.hypot(s.x - (b.bossDoor.x + b.bossDoor.w / 2) * CELL, s.z - (b.bossDoor.z + b.bossDoor.d) * CELL) > 20).map((s) => new Enemy(this, s)); this.boss = undefined;
     if (!dead) { this.boss = new Enemy(this, b.boss); this.enemies.push(this.boss); }
     this.fps?.refill(); this.world.lockArena(false); this.world.fog.visible = !dead; this.world.exit.visible = dead;
-    const n = campAt(this.save, this.world.b), c = b.camps[n], s = n || (this.spawned && this.mode !== 'title') ? { x: c.x, z: c.z + 1.6 } : b.spawn; this.spawned++;
+    const n = campAt(this.save, this.world.b), c = b.camps[n], s = n || (this.spawned && this.mode !== 'title') ? { x: c.x, z: c.z + 1.6 } : { x: b.spawn.x, z: b.spawn.z }; this.spawned++;
+    const D = b.bossDoor; if (this.atDoor && !dead) { s.x = (D.x + D.w / 2) * CELL; s.z = (D.z + D.d + 1.2) * CELL; }
     this.player.spawnAt(s.x, s.z, Math.PI); this.cam.snap(Math.PI); this.flowCell = -1; this.updateFlow();
   }
 
@@ -182,12 +185,12 @@ export class Game {
     const { yaw } = this.player, at = this.player.pos.clone(), cy = this.cam.yaw; this.audio.play('rest');
     this.respawn(); this.player.pos.copy(at); this.player.yaw = yaw; this.cam.snap(cy); this.player.rest(); writeSave(this.save); this.ui.bonfire(true);
   }
-  /** 選關：標題和鐘火都能用。平常從那一關的起點走起；direct 是直達頭目前的鐘火。直達或破關之後，那裡的頭目會重生 */
-  travel(i: number, direct: boolean) { this.depart(() => { travelTo(this.save, i, BOSSES[i], direct || clearedOf(this.save) > 0); (this.save.fire ??= {})[this.save.level] = direct ? 2 : 0; }); }
+  /** 選關：標題和鐘火都能用。平常從那一關的起點走起；direct 是直達王房門口。直達或破關之後，那裡的頭目會重生 */
+  travel(i: number, direct: boolean) { this.depart(() => { travelTo(this.save, i, BOSSES[i], direct || clearedOf(this.save) > 0); (this.save.fire ??= {})[this.save.level] = direct ? 2 : 0; this.atDoor = direct; }); }
   /** 開始新的周目 */
   newCycle(n: number, foe: Foe) { this.depart(() => startCycle(this.save, n, foe, EMBERS)); }
   private depart(change: () => void) {
-    const go = () => { change(); writeSave(this.save); this.spawned = 0; };
+    const go = () => { this.atDoor = false; change(); writeSave(this.save); this.spawned = 0; };
     if (this.mode === 'title') { go(); this.begin(false); return; }
     this.mode = 'busy'; this.input.enabled = false; this.ui.close(); this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
     setTimeout(() => { if (g !== this.gen) return; go(); this.load(this.save.level); this.mode = 'panel'; this.enter(); }, 900);
@@ -207,7 +210,7 @@ export class Game {
     this.mode = 'busy'; this.input.enabled = false; this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
     setTimeout(() => {
       if (g !== this.gen) return;
-      if (this.save.level + 1 < LEVELS.length) { this.save.level++; (this.save.fire ??= {})[this.save.level] = 0; this.save.reached = reachedLevel(this.save); writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
+      this.atDoor = false; if (this.save.level + 1 < LEVELS.length) { this.save.level++; (this.save.fire ??= {})[this.save.level] = 0; this.save.reached = reachedLevel(this.save); writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
       this.panel(() => this.ui.crawl('殘鐘', ['你把鐘舌掛了回去，握住鐘繩。這一次，它響了。', '山是青的，瓦是紅的。顏色一筆一筆回到原來的地方。', '墓園裡，歐恩在那座小小的墓前，說了再見。', '你等著忘記些什麼。可是什麼也沒有少。', '第一個守鐘人把名字拿回去了，鐘不再需要別人的。', '天亮的時候，塔頂有人探出頭來，對你笑，喊了你的名字。'], '回到標題', () => { writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
     }, 1400);
   }
@@ -218,7 +221,7 @@ export class Game {
     const near = (x: number, z: number, t: string, f: () => void, r = 0) => { const d = Math.hypot(p.x - x, p.z - z) - r; if (d < best && Math.abs(this.world.grid.visualAt(x, z) - p.y) < 1.6) { best = d; text = t; this.interact = f; } };
     if (this.player.dead || this.player.state !== 'move') { this.ui.setPrompt(null); return; }
     if (!this.bossFight) b.camps.forEach((c, n) => near(c.x, c.z, '在鐘火旁坐下', () => {
-      (this.save.fire ??= {})[this.save.level] = n; this.audio.play('ui'); writeSave(this.save); this.player.rest(); this.panel(() => this.ui.bonfire());
+      (this.save.fire ??= {})[this.save.level] = n; this.atDoor = false; this.audio.play('ui'); writeSave(this.save); this.player.rest(); this.panel(() => this.ui.bonfire());
     }, 0.4));
     for (const n of b.notes) near(n.x, n.z, '閱讀', () => this.panel(() => this.ui.note(n.title, n.text)));
     for (const i of b.items) if (!this.save.taken.includes(i.id)) near(i.x, i.z, '拾取', () => {

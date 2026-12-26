@@ -25,7 +25,7 @@ export interface SaveData {
   /** 作弊存檔：能力值任意調，武器與符文全開 */
   cheat?: boolean;
 }
-export interface Settings { sens: number; volume: number; quality: 'high' | 'low'; /** 招式預警。舊版叫 hints 而且預設開啟，換名字讓所有人回到預設關閉 */ tells: boolean; difficulty: Difficulty; gun?: GunId; keys?: Partial<Bindings> }
+export interface Settings { /** 已經把舊預設的回復鍵換成 E */ healE?: boolean; sens: number; volume: number; quality: 'high' | 'low'; /** 招式預警。舊版叫 hints 而且預設開啟，換名字讓所有人回到預設關閉 */ tells: boolean; difficulty: Difficulty; gun?: GunId; keys?: Partial<Bindings> }
 /** 網址帶 ?cheat 就是作弊模式。用另一份存檔，第一次會從正常進度複製過去，之後互不影響 */
 const flag = (k: string) => typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((q) => q.toLowerCase() === k);
 export const CHEAT = flag('cheat');
@@ -39,5 +39,11 @@ export const loadSave = (): SaveData | null => { const s = read<SaveData>(KEY) ?
 /** 升級舊存檔前留一份原檔，已經有備份就不覆蓋 */
 export const backupSave = (s: SaveData) => { if (!read(BACKUP)) write(BACKUP, s); };
 export const writeSave = (s: SaveData) => write(KEY, s);
-export const loadSettings = (): Settings => ({ sens: 1, volume: 0.7, tells: false, difficulty: 'normal', quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', ...read<Settings>(SET) });
+/** 回復改到 E、格擋改到 R（兩個模式一致）。只換還留著舊預設的人，而且只換一次，之後改回去也會照他的 */
+export function swapHeal(s: Settings): Settings {
+  const k = s.keys; if (s.healE) return s;
+  if (k?.heal?.length === 1 && k.heal[0] === 'KeyR' && k.guard?.includes('KeyE')) s.keys = { ...k, heal: ['KeyE'], guard: k.guard.map((c) => (c === 'KeyE' ? 'KeyR' : c)) };
+  s.healE = true; return s;
+}
+export const loadSettings = (): Settings => swapHeal({ sens: 1, volume: 0.7, tells: false, difficulty: 'normal', quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', ...read<Settings>(SET) });
 export const writeSettings = (s: Settings) => write(SET, s);
