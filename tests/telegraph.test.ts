@@ -16,5 +16,5 @@ describe.each(Object.entries(ENEMIES).filter(([, d]) => d.boss))('%s 的招式�
   it('起手招至少 0.7 秒前搖，連段至少 0.55 秒，閃光前都有時間看', () => {
     for (const [n, a] of all) { expect(a.wind, n).toBeGreaterThanOrEqual(a.weight > 0 ? 0.7 : 0.55); expect(a.wind * 0.95 - CUE, n).toBeGreaterThan(0.15); }
   });
-  it('三種應對方式都用得到', () => { expect(new Set(starters.map(([, a]) => tellOf(a))).size).toBe(3); });
+  it('三種應對方式都用得到', () => { expect(new Set(starters.map(([, a]) => tellOf(a))).size).toBeGreaterThanOrEqual(3); });
 });

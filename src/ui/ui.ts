@@ -54,7 +54,7 @@ export class UI {
     const L = g.lock, lp = L && this.project(L.center(new THREE.Vector3())); this.lockEl.classList.toggle('hide', !lp || L!.state === 'broken'); if (lp) this.lockEl.style.translate = `${lp[0]}px ${lp[1]}px`;
     const br = g.nearestBroken(p.pos, 6), bp = br && this.project(br.center(new THREE.Vector3(), 0.55)); this.crit.classList.toggle('hide', !bp); if (bp) this.crit.style.translate = `${bp[0]}px ${bp[1]}px`;
     const wk = g.settings.hints && b?.alive ? g.hazards.warning ?? b.warning : null, wp = wk && wk !== 'guard' ? this.project(this.v2.set(p.pos.x, p.pos.y + 2.25, p.pos.z)) : null;
-    this.peril.classList.toggle('hide', !wp); if (wp) { this.peril.textContent = wk === 'jump' ? '跳' : '避'; this.peril.dataset.k = wk!; this.peril.style.translate = `${wp[0]}px ${wp[1]}px`; }
+    this.peril.classList.toggle('hide', !wp); if (wp) { this.peril.textContent = wk === 'jump' ? '跳' : wk === 'wait' ? '停' : '避'; this.peril.dataset.k = wk!; this.peril.style.translate = `${wp[0]}px ${wp[1]}px`; }
     let n = 0;
     for (const e of g.enemies) { if (n >= this.foes.length || e.isBoss || !e.alive || (e.showBar <= 0 && e !== L)) continue; const q = this.project(e.center(new THREE.Vector3(), 1.16)); if (!q) continue; const f = this.foes[n++]; f.classList.remove('hide'); f.style.translate = `${q[0]}px ${q[1]}px`; this.set(f, '.hp', e.hp / e.def.hp); this.set(f, '.po', e.posture / e.def.posture); }
     for (; n < this.foes.length; n++) this.foes[n].classList.add('hide');
@@ -63,6 +63,9 @@ export class UI {
   subtitle(t: string, sec = 3.5) { this.subQ = [[t, sec]]; this.subT = 0; }
   lines(l: string[], sec = 4) { this.subQ = l.map((t) => [t, sec]); }
   setPrompt(t: string | null) { this.prompt.classList.toggle('hide', !t); const id = t + String(this.g.input.keys.interact[0]); if (t && this.prompt.dataset.t !== id) { this.prompt.dataset.t = id; this.prompt.innerHTML = `<kbd>${keyName(this.g.input.keys.interact[0] ?? '?')}</kbd><span>${t}</span>`; } }
+  private hintAt: Record<string, number> = {};
+  /** 機制提示，同一句 12 秒內只出現一次 */
+  hint(t: string) { const n = performance.now(); if (n - (this.hintAt[t] ?? -1e9) < 12000) return; this.hintAt[t] = n; this.toast(t); }
   toast(t: string) { const e = el('', t); this.toasts.append(e); setTimeout(() => e.remove(), 4000); }
   showBanner(kind: string, h: string, p: string, sec: number) { this.banner.className = `banner ${kind} on`; this.banner.innerHTML = `<h2>${h}</h2><p>${p}</p>`; setTimeout(() => this.banner.classList.remove('on'), sec * 1000); }
   fade(on: boolean) { this.fadeEl.classList.toggle('on', on); }

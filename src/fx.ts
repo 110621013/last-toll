@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Rig } from './actors/rig';
 import { rand } from './core/math';
+import { signal } from './signal';
 import { glowTex } from './world/textures';
 
 const N = 1400, SEG = 14;
@@ -15,11 +16,11 @@ export class Fx {
   readonly points: THREE.Points;
   constructor(private scene: THREE.Scene) {
     this.g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); this.g.setAttribute('color', new THREE.BufferAttribute(this.c, 3)); this.g.setAttribute('size', new THREE.BufferAttribute(this.s, 1)); this.g.setAttribute('alpha', new THREE.BufferAttribute(this.a, 1));
-    this.points = new THREE.Points(this.g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { m: { value: glowTex() } },
+    this.points = new THREE.Points(this.g, signal(new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { m: { value: glowTex() } },
       vertexShader: 'attribute float size,alpha; attribute vec3 color; varying vec4 k; void main(){k=vec4(color,alpha); vec4 q=modelViewMatrix*vec4(position,1.); gl_PointSize=size*900./max(.1,-q.z); gl_Position=projectionMatrix*q;}',
       fragmentShader: 'uniform sampler2D m; varying vec4 k; void main(){ float t=texture2D(m,gl_PointCoord).a; gl_FragColor=vec4(k.rgb*1.6,t*k.a); }',
-    }));
+    })));
     this.points.frustumCulled = false; scene.add(this.points);
   }
   /** up > 0 會往上飄，否則受重力 */
@@ -32,13 +33,13 @@ export class Fx {
     }
   }
   /** 出招期間每幀呼叫，沿著武器留下刀光 */
-  trail(key: object, rig: Rig, color: number) {
+  trail(key: object, rig: Pick<Rig, 'hilt' | 'tip'>, color: number) {
     let t = this.trails.get(key);
     if (!t) {
       const g = new THREE.BufferGeometry(), pts = new Float32Array(SEG * 6), al = new Float32Array(SEG * 2), idx: number[] = [];
       for (let i = 0; i < SEG; i++) { al[i * 2] = (1 - i / SEG) * 0.15; al[i * 2 + 1] = 1 - i / SEG; if (i < SEG - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
       g.setAttribute('position', new THREE.BufferAttribute(pts, 3)); g.setAttribute('al', new THREE.BufferAttribute(al, 1)); g.setIndex(idx);
-      const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(color) }, o: { value: 1 } }, vertexShader: 'attribute float al; varying float a; void main(){a=al;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 c;uniform float o;varying float a;void main(){gl_FragColor=vec4(c,a*a*o*.6);}' }));
+      const mesh = new THREE.Mesh(g, signal(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(color) }, o: { value: 1 } }, vertexShader: 'attribute float al; varying float a; void main(){a=al;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 c;uniform float o;varying float a;void main(){gl_FragColor=vec4(c,a*a*o*.6);}' })));
       mesh.frustumCulled = false; this.scene.add(mesh); t = { mesh, pts, n: 0, idle: 1 }; this.trails.set(key, t);
     }
     const a = rig.hilt.getWorldPosition(new THREE.Vector3()), b = rig.tip.getWorldPosition(new THREE.Vector3());

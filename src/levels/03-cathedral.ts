@@ -11,15 +11,17 @@ import type { LevelDef } from './builder';
               出生點／鐘火
 */
 export const cathedral: LevelDef = {
-  id: 'cathedral', name: '無聲聖堂', sub: '最後一聲，留給敲鐘的人',
+  id: 'cathedral', name: '無聲聖堂', sub: '敲鐘的人在上面等你',
   intro: ['聖堂裡沒有風，也沒有回音。', '每一聲鐘響，都要用敲鐘人的一段記憶來換。', '她只是不想再忘記了。'],
-  outro: ['伊蓮放開鐘繩。她看著你，像是第一次見到你。', '「換你了。」'],
+  outro: ['伊蓮放開鐘繩。她看著你，像是第一次見到你。', '「換你了。不過……你敲不響的。」'],
+  exitText: '拉下鐘繩',
   w: 52, h: 64, wallTop: 9, wallMat: 'marble', rough: 0,
   theme: {
     skyTop: 0x0c1220, skyLow: 0x66748a, sun: 0xdbe4f4, sunPower: 3.4, sunDir: [0.35, 0.7, 0.45],
     fog: 0x465064, fogDensity: 0.014, hemiSky: 0x9ea9bc, hemiGround: 0x3a3a40, hemiPower: 2.2,
     mote: 0x9fc4ff, grass: 0x4d5a62, exposure: 1.2, backdrop: 'void',
   },
+  root: 41.2,
   build(b) {
     b.pit(0, 0, 52, 33);
     b.floor(22, 56, 8, 6, 0, 'tile');

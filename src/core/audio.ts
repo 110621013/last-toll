@@ -1,6 +1,6 @@
 import { rand } from './math';
 
-export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge';
+export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest' | 'tellGuard' | 'tellJump' | 'tellDodge' | 'tellWait';
 
 /** 全部音效都用 WebAudio 即時合成，沒有音檔 */
 export class Audio {
@@ -71,6 +71,7 @@ export class Audio {
       case 'tellGuard': this.o(0.28, 2350, 2300, 0.16 * vol, 'triangle', 0.5); this.n(0.06, 6000, 4000, 2, 0.18 * vol); break;
       case 'tellJump': this.o(0.26, 520, 1250, 0.24 * vol, 'sine', 0.5); this.o(0.26, 780, 1875, 0.1 * vol, 'sine', 0.5); break;
       case 'tellDodge': this.o(0.13, 210, 190, 0.3 * vol, 'sawtooth', 0.3); this.o(0.18, 160, 140, 0.34 * vol, 'sawtooth', 0.3, 0.13); break;
+      case 'tellWait': this.o(0.5, 990, 980, 0.12 * vol, 'sine', 0.9); this.o(0.5, 1480, 1475, 0.08 * vol, 'sine', 0.9, 0.08); break;
       case 'ui': this.o(0.09, 660, 620, 0.08, 'sine', 0.3); break;
       case 'rest': this.toll(293, 0.5, 4); this.n(1.2, 500, 1400, 0.6, 0.14, 'bandpass', 0.7); break;
     }

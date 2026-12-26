@@ -22,7 +22,7 @@ html, body { height: 100%; background: #0a0a0c; overflow: hidden; color: var(--i
 kbd { font: 600 13px/1 system-ui, sans-serif; border: 1px solid var(--dim); border-radius: 3px; padding: 4px 7px; background: rgba(8,8,10,.6); }
 
 .boss { position: absolute; left: 50%; bottom: 84px; width: min(760px, 62vw); transform: translateX(-50%); transition: opacity .6s; }
-.boss h3 { font-weight: 500; font-size: 20px; letter-spacing: .06em; margin-bottom: 7px; text-shadow: 0 1px 5px #000; }
+.boss h3 { font-weight: 500; font-size: 20px; letter-spacing: .06em; margin-bottom: 7px; text-shadow: 0 1px 3px #000, 0 0 8px #000, 0 0 8px #000; }
 .boss .bar { height: 12px; } .boss .po { height: 6px; margin-top: 4px; }
 
 .lock { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: radial-gradient(#fff 25%, rgba(255,255,255,.25) 45%, transparent 70%); }
@@ -30,7 +30,7 @@ kbd { font: 600 13px/1 system-ui, sans-serif; border: 1px solid var(--dim); bord
 .crit { position: absolute; margin: -16px; width: 32px; height: 32px; border: 2px solid #ff7a3c; transform: rotate(45deg); box-shadow: 0 0 16px #ff7a3c; animation: pulse .5s infinite alternate; }
 /* 投影座標已在 translate，字置中用負 margin */
 .peril { position: absolute; width: 60px; height: 60px; margin: -30px; display: grid; place-items: center; font-size: 44px; font-weight: 700; -webkit-text-stroke: 1px rgba(0,0,0,.65); text-shadow: 0 0 14px currentColor, 0 2px 4px #000; }
-.peril[data-k=jump] { color: #6ad4ff; } .peril[data-k=dodge] { color: #ff4a36; }
+.peril[data-k=jump] { color: #6ad4ff; } .peril[data-k=wait] { color: #cda2ff; } .peril[data-k=dodge] { color: #ff4a36; }
 @keyframes pulse { to { scale: .72; } }
 
 .prompt { position: absolute; left: 50%; bottom: 158px; transform: translateX(-50%); padding: 9px 20px; background: linear-gradient(90deg, transparent, rgba(8,8,10,.78) 15% 85%, transparent); display: flex; gap: 11px; align-items: center; font-size: 17px; white-space: nowrap; }
@@ -100,3 +100,9 @@ input[type=range] { width: 190px; accent-color: var(--gold); }
 .binds { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; } @media (max-width: 700px) { .binds { grid-template-columns: 1fr; } }
 .binds .row { padding: 6px 0; font-size: 15px; } .slots { display: flex; gap: 6px; } .slots button { width: 98px; padding: 6px 4px; font-size: 14px; white-space: nowrap; } .slots .wait { border-color: var(--gold); color: var(--gold); }
 .look { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); padding: 8px 18px; background: rgba(8,8,10,.72); font-size: 15px; }
+
+/* ── 淺色畫風的文字底 ── */
+body[data-art=ink] .sub, body[data-art=sketch] .sub { background: radial-gradient(closest-side, rgba(12,12,16,.62), transparent); padding: 14px 0; }
+body[data-art=sketch] .banner h2, body[data-art=ink] .banner h2 { text-shadow: 0 0 6px #000, 0 2px 26px #000; }
+body[data-art=sketch] .bars { background: rgba(10,10,14,.5); padding: 9px 58px 9px 12px; margin: -9px 0 0 -12px; }
+body[data-art=sketch] .embers { background: rgba(10,10,14,.55); padding-right: 12px; } body[data-art=sketch] .flask { background: rgba(10,10,14,.5); padding: 6px 12px; margin: 0 0 -6px -12px; }

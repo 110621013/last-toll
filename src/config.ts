@@ -10,14 +10,16 @@ export const PLAYER = {
   perfectGuard: 0.18, perfectPosture: 42, guardArc: 1.35,
   counterWindow: 0.55,
   /** 重攻擊舉劍超過這麼久後，不會被架式傷害低於 armorMax 的攻擊打斷（仍會扣血） */
-  armorFrom: 0.12, armorMax: 24,
+  armorFrom: 0.2, armorMax: 24,
+  /** 小怪被打斷後，這段時間內不會再被打斷（秒）。避免無限連到死 */
+  poiseHeavy: 3.2, poiseLight: 1.6, lightCuts: 2,
 };
 export interface PlayerAttack { swing: 'slashR' | 'slashL' | 'overhead' | 'thrust'; wind: number; active: number; recover: number; dmg: number; posture: number; cost: number; range: number; arc: number; lunge: number; knock: number }
 export const PLAYER_ATTACKS = {
   light1: { swing: 'slashR', wind: 0.17, active: 0.13, recover: 0.36, dmg: 20, posture: 15, cost: 13, range: 2.35, arc: 2.5, lunge: 0.7, knock: 1.6 },
   light2: { swing: 'slashL', wind: 0.15, active: 0.13, recover: 0.36, dmg: 21, posture: 15, cost: 13, range: 2.35, arc: 2.5, lunge: 0.7, knock: 1.6 },
   light3: { swing: 'overhead', wind: 0.24, active: 0.12, recover: 0.5, dmg: 30, posture: 24, cost: 16, range: 2.5, arc: 1.5, lunge: 1.0, knock: 2.6 },
-  heavy: { swing: 'overhead', wind: 0.44, active: 0.12, recover: 0.55, dmg: 42, posture: 38, cost: 25, range: 2.6, arc: 1.5, lunge: 1.4, knock: 3.4 },
+  heavy: { swing: 'overhead', wind: 0.46, active: 0.12, recover: 0.62, dmg: 38, posture: 38, cost: 29, range: 2.6, arc: 1.5, lunge: 1.4, knock: 3.4 },
   counter: { swing: 'slashR', wind: 0.2, active: 0.14, recover: 0.5, dmg: 36, posture: 60, cost: 18, range: 2.5, arc: 2.4, lunge: 1.0, knock: 3.4 },
   jump: { swing: 'overhead', wind: 0.14, active: 0.2, recover: 0.42, dmg: 34, posture: 34, cost: 18, range: 2.5, arc: 1.7, lunge: 0.6, knock: 3 },
   dash: { swing: 'thrust', wind: 0.18, active: 0.14, recover: 0.5, dmg: 27, posture: 22, cost: 16, range: 2.9, arc: 0.9, lunge: 2.4, knock: 2.6 },

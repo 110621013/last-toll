@@ -17,6 +17,8 @@ export class Player {
   maxHp = P.hp; maxStamina = P.stamina; atkMul = 1; maxFlasks = P.flasks;
   state: State = 'move'; t = 0;
   grounded = true; guarding = false; sprinting = false;
+  /** 濕重剩餘秒數：不能翻滾和衝刺，跑步變慢 */
+  soaked = 0;
   private guardT = 0; private guardFlash = 0; private counterT = 0;
   private stamDelay = 0; private postDelay = 0;
   private atk?: PlayerAttack; private atkName: PlayerAttackName = 'light1'; private combo = 0; private comboT = 0; private hits = new Set<Enemy>();
@@ -36,7 +38,7 @@ export class Player {
     this.applyStats();
     this.pos.set(x, this.g.world.grid.heightAt(x, z), z); this.safe.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.hp = this.maxHp; this.stamina = this.maxStamina; this.posture = 0; this.flasks = this.maxFlasks;
-    this.set('move'); this.grounded = true; this.invuln = 1;
+    this.set('move'); this.grounded = true; this.invuln = 1; this.soaked = 0;
   }
   private set(s: State) { this.state = s; this.t = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; } }
   private spend(v: number) { this.stamina = Math.max(-15, this.stamina - v); this.stamDelay = P.staminaDelay; }
@@ -52,7 +54,7 @@ export class Player {
 
   update(dt: number) {
     const g = this.g, i = g.input;
-    this.t += dt; this.invuln -= dt; this.guardFlash -= dt; this.counterT -= dt; this.comboT -= dt;
+    this.t += dt; this.invuln -= dt; if (this.soaked > 0) { this.soaked -= dt; if (Math.random() < dt * 14) g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 1, 0x9fe0e8, 0.5, 0.1, 0.5); } this.guardFlash -= dt; this.counterT -= dt; this.comboT -= dt;
     if ((this.stamDelay -= dt) <= 0 && !this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + P.staminaRegen * dt * (this.guarding ? P.guardRegenMul : 1));
     if (this.state !== 'broken' && (this.postDelay -= dt) <= 0) this.posture = Math.max(0, this.posture - P.postureRegen * dt * (this.guarding ? 0.6 : 1));
     const w = this.wish(), lock = g.lock;
@@ -69,7 +71,7 @@ export class Player {
         this.sprinting = i.held('roll') && this.rolled && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
         if (!i.held('roll')) this.rolled = false;
         if (this.sprinting) { this.stamina -= P.sprintCost * dt; this.stamDelay = 0.3; }
-        const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run * Math.max(0.4, this.push), k = damp(this.grounded ? 14 : 2.5, dt);
+        const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run * Math.max(0.4, this.push) * (this.soaked > 0 ? 0.62 : 1), k = damp(this.grounded ? 14 : 2.5, dt);
         slide(this.vel.x + (w.x * max - this.vel.x) * k, this.vel.z + (w.z * max - this.vel.z) * k);
         speed = Math.hypot(this.vel.x, this.vel.z);
         if (lock && !this.sprinting) {
@@ -121,13 +123,15 @@ export class Player {
 
   private tryActions(w: THREE.Vector3): boolean {
     const g = this.g, i = g.input;
+    if (this.soaked > 0 && i.peek('roll')) { i.take('roll'); g.ui.hint('衣服浸濕了，暫時無法翻滾'); }
     if (this.stamina > 0 && this.grounded && i.take('roll')) {
+      g.observe('roll');
       this.spend(P.rollCost); this.set('roll'); this.rolled = true;
       if (w.lengthSq()) this.rollDir.copy(w); else this.rollDir.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).negate();
       g.audio.play('roll'); g.fx.burst(this.pos, 8, 0x9a8c70, 1.5, 0.12, 0.5); return true;
     }
     if (this.stamina > 0 && this.grounded && i.take('jump')) {
-      this.spend(P.jumpCost); this.vel.y = P.jumpSpeed; this.grounded = false; this.airT = 0; this.fallFrom = this.pos.y; this.guarding = false;
+      g.observe('jump'); this.spend(P.jumpCost); this.vel.y = P.jumpSpeed; this.grounded = false; this.airT = 0; this.fallFrom = this.pos.y; this.guarding = false;
       if (this.state !== 'move') this.set('move');
       g.audio.play('jump'); return true;
     }
@@ -144,7 +148,7 @@ export class Player {
     if (this.grounded && i.take('heal') && this.flasks > 0 && this.hp < this.maxHp) { this.healed = false; this.set('heal'); return true; }
     return false;
   }
-  private begin(n: PlayerAttackName) { this.atkName = n; this.atk = PLAYER_ATTACKS[n]; this.set('attack'); this.hits.clear(); this.spend(this.atk.cost); this.counterT = 0; }
+  private begin(n: PlayerAttackName) { this.atkName = n; this.atk = PLAYER_ATTACKS[n]; this.g.observe(this.atk.posture >= 34 ? 'heavy' : 'light'); this.set('attack'); this.hits.clear(); this.spend(this.atk.cost); this.counterT = 0; }
 
   private attack(dt: number, w: THREE.Vector3, face: (r: number) => void, slide: (x: number, z: number) => void) {
     const g = this.g, a = this.atk!, t = this.t;
@@ -178,7 +182,7 @@ export class Player {
     const g = this.g, grid = g.world.grid;
     grid.move(this.pos, this.vel.x * dt, this.vel.z * dt, P.radius, false);
     if (!this.dead) for (const e of g.enemies) {
-      if (!e.alive || e.state === 'dormant' || Math.abs(e.pos.y - this.pos.y) > 1.6) continue;
+      if (!e.alive || e.state === 'dormant' || e.hidden || Math.abs(e.pos.y - this.pos.y) > 1.6) continue;
       const dx = this.pos.x - e.pos.x, dz = this.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.radius + P.radius;
       if (d < m && d > 1e-3 && !(this.state === 'roll' && !e.isBoss)) grid.move(this.pos, (dx / d) * (m - d), (dz / d) * (m - d), P.radius, false);
     }
@@ -195,7 +199,7 @@ export class Player {
         g.audio.play('land', h > 2.5 ? 1.6 : 0.8); if (h > 1.4) g.cam.shake(0.12);
         if (h > 4.5 && !this.dead) this.hurt((h - 4.5) * 22);
       }
-      if (this.pos.y < Math.max(PIT_Y + 1, this.safe.y - 14) && !this.dead) { this.hp = 0; this.die(true); }
+      if (this.pos.y < Math.max(PIT_Y + 1, this.safe.y - 14, g.world.def.liquid?.y ?? -99) && !this.dead) { this.hp = 0; this.die(true); }
     } else if (ground > PIT_Y) this.safe.copy(this.pos);
   }
 

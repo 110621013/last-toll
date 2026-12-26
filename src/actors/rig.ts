@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, lerp, smooth } from '../core/math';
+import { signal, vivid } from '../signal';
 import { glowTex } from '../world/textures';
 import { BASE, JOINTS, SWINGS, type Joint, type Pose, type SwingName } from './poses';
 
-export type Weapon = 'sword' | 'rusty' | 'spear' | 'great' | 'bow' | 'staff' | 'shovel' | 'knight' | 'bell';
+export type Weapon = 'sword' | 'rusty' | 'spear' | 'great' | 'bow' | 'staff' | 'shovel' | 'knight' | 'bell' | 'oar' | 'hammer' | 'claw';
 export interface Look {
   scale: number; bulk: number; skin: number; cloth: number; armor: number; trim: number;
   helm: 'hood' | 'knight' | 'bare' | 'horned' | 'veil';
-  weapon: Weapon; shield?: 'kite' | 'round'; cape?: number; robe?: boolean; eye?: number; plate?: boolean;
+  weapon: Weapon; shield?: 'kite' | 'round'; cape?: number; robe?: boolean; /** 半透明的回聲 */ alpha?: number; eye?: number; plate?: boolean;
 }
-export const WEAPON_LEN: Record<Weapon, number> = { sword: 1.05, rusty: 0.85, spear: 1.7, great: 1.5, bow: 0.3, staff: 1.0, shovel: 1.6, knight: 1.4, bell: 1.55 };
+export const WEAPON_LEN: Record<Weapon, number> = { sword: 1.05, rusty: 0.85, spear: 1.7, great: 1.5, bow: 0.3, staff: 1.0, shovel: 1.6, knight: 1.4, bell: 1.55, oar: 2.0, hammer: 1.45, claw: 0.3 };
 
 type Bucket = { cloth: THREE.BufferGeometry[]; metal: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[] };
 const col = new THREE.Color();
@@ -56,6 +57,14 @@ function weaponGeo(w: Weapon, L: Look, b: Bucket) {
     b.cloth.push(paint(cyl(0.022, 0.028, 1.8), wood, 0, 0, 0.1, Math.PI / 2));
     b.metal.push(paint(new THREE.TorusGeometry(0.13, 0.02, 5, 12), L.trim, 0, 0, 1.08, 0, Math.PI / 2));
     b.glow.push(paint(ball(0.065), L.eye ?? 0x88bbff, 0, 0, 1.08));
+  } else if (w === 'oar') {
+    b.cloth.push(paint(cyl(0.028, 0.032, 2.3), wood, 0, 0, 0.4, Math.PI / 2)); b.cloth.push(paint(box(0.05, 0.3, 0.7), 0x5d4a34, 0, 0, 1.68));
+    b.metal.push(paint(box(0.07, 0.34, 0.06), 0x5f8078, 0, 0, 1.98)); b.metal.push(paint(box(0.07, 0.12, 0.1), L.trim, 0, 0, 1.3));
+  } else if (w === 'hammer') {
+    b.cloth.push(paint(cyl(0.032, 0.036, 1.6), wood, 0, 0, 0.45, Math.PI / 2)); b.metal.push(paint(box(0.3, 0.62, 0.34), 0x4a4644, 0, 0, 1.28)); b.metal.push(paint(box(0.33, 0.12, 0.37), 0x7a6a58, 0, 0.27, 1.28)); b.metal.push(paint(box(0.33, 0.12, 0.37), 0x7a6a58, 0, -0.27, 1.28));
+    if (L.eye) b.glow.push(paint(box(0.31, 0.08, 0.1), L.eye, 0, 0, 1.28));
+  } else if (w === 'claw') {
+    for (const i of [-1, 0, 1]) b.metal.push(paint(cyl(0.002, 0.014, 0.24, 4), 0x8a9a8c, i * 0.03, 0, 0.12, Math.PI / 2));
   } else if (w === 'bell') {
     b.metal.push(paint(cyl(0.028, 0.034, 1.9), dark, 0, 0, 0.3, Math.PI / 2));
     b.metal.push(paint(cyl(0.13, 0.27, 0.46, 12), 0xb08a48, 0, -0.1, 1.35)); b.metal.push(paint(cyl(0.28, 0.28, 0.05, 12), 0x7a5c2c, 0, -0.33, 1.35));
@@ -83,7 +92,7 @@ export class Rig {
   /** 招式預警：武器（或盾）發光的顏色與強度 */
   readonly tellColor = new THREE.Color(); tell = 0; tellShield = false; shiver = 0;
   private armMats: THREE.MeshStandardMaterial[] = []; private shieldMats: THREE.MeshStandardMaterial[] = [];
-  private halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  private halo = new THREE.Sprite(signal(new THREE.SpriteMaterial({ map: glowTex(), depthWrite: false, transparent: true, fog: false })));
   phase = Math.random() * 6;
   readonly look: Look;
   readonly height: number;
@@ -173,6 +182,7 @@ export class Rig {
       b.cloth.push(paint(r, L.cape ?? L.cloth, 0, 0.04, 0.09, Math.PI / 2, 0, k ? Math.PI : 0));
       b.metal.push(paint(ball(0.07), L.trim, 0, 0.04, 0.125));
     }, this.shieldMats);
+    if (L.alpha) queueMicrotask(() => this.fade(1));
     if (L.cape) {
       let p: THREE.Object3D = spine;
       for (let i = 0; i < 4; i++) {
@@ -226,6 +236,7 @@ export class Rig {
       else m.emissive.setRGB(0.5 * this.aura, 0.16 * this.aura, 0.04 * this.aura);
     }
     const on = this.tell > 0.01; this.halo.visible = on;
+    for (const m of this.armMats) vivid(m, on && !this.tellShield); for (const m of this.shieldMats) vivid(m, on && this.tellShield);
     if (on) {
       for (const m of this.tellShield ? this.shieldMats : this.armMats) m.emissive.copy(this.tellColor).multiplyScalar(this.tell * 0.9);
       this.root.updateMatrixWorld(true);
@@ -246,7 +257,7 @@ export class Rig {
     return 0;
   }
 
-  fade(o: number) { for (const m of this.mats) { m.transparent = o < 1; m.opacity = o; } }
+  fade(o: number) { o *= this.look.alpha ?? 1; for (const m of this.mats) { m.transparent = o < 1; m.opacity = o; } }
   dispose() {
     this.root.removeFromParent();
     this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });

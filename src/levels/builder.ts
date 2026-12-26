@@ -1,7 +1,8 @@
+import type { ArtStyle } from '../style';
 import { CELL, Grid } from '../world/grid';
 
-export type EnemyType = 'husk' | 'spear' | 'archer' | 'knight' | 'acolyte' | 'gravedigger' | 'severin' | 'elaine';
-export type PropType = 'grave' | 'pillar' | 'stump' | 'tree' | 'rock' | 'crate' | 'banner' | 'candle' | 'statue' | 'arch' | 'pew';
+export type EnemyType = 'husk' | 'spear' | 'archer' | 'knight' | 'acolyte' | 'gravedigger' | 'severin' | 'elaine' | 'drowned' | 'crab' | 'jelly' | 'smith' | 'slag' | 'slaglet' | 'pourer' | 'echo' | 'faceless' | 'chime' | 'moren' | 'helga' | 'nameless';
+export type PropType = 'grave' | 'pillar' | 'stump' | 'tree' | 'rock' | 'crate' | 'banner' | 'candle' | 'statue' | 'arch' | 'pew' | 'boat' | 'post' | 'anvil' | 'crucible' | 'bellshard' | 'lantern' | 'willow' | 'gear' | 'pipe' | 'door' | 'stair' | 'chair';
 export interface Spawn { type: EnemyType; x: number; z: number; yaw: number }
 export interface Prop { type: PropType; x: number; z: number; y: number; rot: number; s: number }
 export interface Gate { id: string; x: number; z: number; w: number; d: number; lx: number; lz: number }
@@ -11,14 +12,22 @@ export interface Note { x: number; z: number; title: string; text: string }
 export interface Rect { x: number; z: number; w: number; d: number }
 
 export interface Theme {
+  /** 畫風，預設寫實石材 */
+  style?: ArtStyle;
   skyTop: number; skyLow: number; sun: number; sunPower: number; sunDir: [number, number, number];
   fog: number; fogDensity: number; hemiSky: number; hemiGround: number; hemiPower: number;
-  mote: number; grass: number; exposure: number; backdrop: 'bell' | 'spires' | 'void';
+  mote: number; grass: number; exposure: number; backdrop: 'bell' | 'spires' | 'void' | 'lake' | 'forge' | 'origin';
 }
 export interface LevelDef {
   id: string; name: string; sub: string; intro: string[]; outro: string[];
   w: number; h: number; wallTop: number; wallMat: string; rough: number;
   theme: Theme;
+  /** 深淵裡的液面高度與顏色，掉進去就死 */
+  liquid?: { y: number; color: number; glow: number };
+  /** 環境音根音（Hz） */
+  root: number;
+  /** 關底互動的文字 */
+  exitText?: string;
   build(b: LevelBuilder): void;
 }
 
@@ -75,7 +84,7 @@ export class LevelBuilder {
   prop(type: PropType, x: number, z: number, rot = 0, s = 1) {
     const wx = x * CELL, wz = z * CELL, y = this.grid.visualAt(wx, wz);
     this.props.push({ type, x: wx, z: wz, y, rot, s });
-    const r = ({ grave: 0.45, pillar: 0.65, stump: 0.65, tree: 0.4, rock: 0.8, crate: 0.6, statue: 0.8, pew: 0 } as Record<string, number>)[type];
+    const r = ({ grave: 0.45, pillar: 0.65, stump: 0.65, tree: 0.4, rock: 0.8, crate: 0.6, statue: 0.8, pew: 0, boat: 0.9, post: 0.25, anvil: 0.6, crucible: 0.9, bellshard: 1.3, lantern: 0.3, willow: 0.4, gear: 0.5, pipe: 0.5, door: 0.25, stair: 1.1, chair: 0.35 } as Record<string, number>)[type];
     if (r) this.grid.solids.push({ x: wx, z: wz, r: r * s });
   }
   torch(x: number, z: number) {

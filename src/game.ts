@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Enemy } from './actors/enemy';
 import { Player } from './actors/player';
@@ -13,10 +12,13 @@ import { Input } from './core/input';
 import { angDiff } from './core/math';
 import { loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
 import { Fx } from './fx';
+import { setPainted } from './signal';
+import { StylePass } from './style';
 import { Hazards } from './hazards';
 import { LEVELS } from './levels';
 import { Touch } from './ui/touch';
 import { UI } from './ui/ui';
+import type { Spawn } from './levels/builder';
 import { CELL } from './world/grid';
 import { World } from './world/world';
 
@@ -25,7 +27,7 @@ const ITEM = { shard: '鐘火瓶碎片：回復次數 +1', stone: '磨刃石：�
 
 /** 遊戲主體：模式切換、關卡載入、互動、每幀更新 */
 export class Game {
-  scene = new THREE.Scene(); renderer: THREE.WebGLRenderer; composer!: EffectComposer; private bloom?: UnrealBloomPass;
+  scene = new THREE.Scene(); renderer: THREE.WebGLRenderer; composer!: EffectComposer; private bloom?: UnrealBloomPass; private style!: StylePass;
   input: Input; audio = new Audio(); settings = loadSettings(); save: SaveData = loadSave() ?? newSave();
   world!: World; player: Player; enemies: Enemy[] = []; boss?: Enemy; cam: CameraRig; fx: Fx; hazards: Hazards; ui: UI; touch: Touch;
   lock?: Enemy; flow!: Int16Array;
@@ -58,11 +60,11 @@ export class Game {
 
   private setupPost() {
     const hi = this.settings.quality === 'high';
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: hi ? 4 : 0 }));
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: hi ? 4 : 0, depthTexture: new THREE.DepthTexture(4, 4) }));
     this.composer.addPass(new RenderPass(this.scene, this.cam.cam));
     if (hi) { this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.7, 0.86); this.composer.addPass(this.bloom); }
     this.composer.addPass(new OutputPass());
-    this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, d: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform sampler2D tDiffuse; uniform float d; void main(){ vec4 c=texture2D(tDiffuse,u); float l=dot(c.rgb,vec3(.3,.59,.11)); c.rgb=mix(vec3(l),c.rgb,mix(1.08,.15,d)); c.rgb=mix(c.rgb,c.rgb*c.rgb*(3.-2.*c.rgb),.3); vec2 q=u-.5; c.rgb*=1.-dot(q,q)*.75; gl_FragColor=c; }' }));
+    this.style = new StylePass(); this.composer.addPass(this.style);
   }
   private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, (this.settings.quality === 'high' ? 1.5 : 1) + (this.touch.on ? 0.4 : 0)); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
   applySettings() { writeSettings(this.settings); this.input.bind(this.settings.keys); this.audio.setVolume(this.settings.volume); }
@@ -75,7 +77,7 @@ export class Game {
     if (fresh) { this.save = newSave(); writeSave(this.save); }
     this.load(this.save.level); this.enter();
   }
-  private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience([55, 49, 41.2][this.save.level]); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
+  private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience(d.root); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
   resume() { if (this.mode === 'busy') return; if (this.player.state === 'rest') this.player.stand(); this.ui.close(); this.mode = 'play'; this.input.clear(); this.input.enabled = true; this.grab(); }
   private grab() { if (this.noLock) return; try { const r = this.input.el.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(() => { /* 瀏覽器限制重新鎖定的間隔，點一下畫面即可 */ }); } catch { /* 同上 */ } }
   pause() { this.mode = 'pause'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); this.ui.pause(); }
@@ -83,7 +85,7 @@ export class Game {
 
   load(i: number) {
     this.world?.dispose(); this.fx.clear(); this.hazards.clear(); this.stain?.o.removeFromParent(); this.stain = undefined;
-    const d = LEVELS[i]; this.world = new World(d, this.scene, this.settings.quality === 'high'); this.renderer.toneMappingExposure = d.theme.exposure;
+    const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high'); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
     this.flow = new Int16Array(d.w * d.h);
     for (const g of this.world.gates) if (this.save.opened.includes(g.def.id)) this.world.openGate(g, true);
     for (const [id, o] of this.world.items) if (this.save.taken.includes(id)) o.visible = false;
@@ -92,7 +94,7 @@ export class Game {
   /** 重置敵人並把玩家放回鐘火 */
   private respawn() {
     const b = this.world.b, dead = this.save.bosses.includes(b.boss.type);
-    this.enemies.forEach((e) => e.dispose()); this.fx.clear(); this.hazards.clear(); this.lock = undefined; this.bossFight = false; this.audio.boss(false);
+    this.enemies.forEach((e) => e.dispose()); this.born = []; this.fx.clear(); this.hazards.clear(); this.lock = undefined; this.bossFight = false; this.audio.boss(false);
     this.enemies = b.enemies.map((s) => new Enemy(this, s)); this.boss = undefined;
     if (!dead) { this.boss = new Enemy(this, b.boss); this.enemies.push(this.boss); }
     this.world.lockArena(false); this.world.fog.visible = !dead; this.world.exit.visible = dead;
@@ -101,6 +103,10 @@ export class Game {
   }
 
   // ───── 戰鬥輔助 ─────
+  observe(act: string) { for (const e of this.enemies) e.observe(act); }
+  private born: Enemy[] = [];
+  /** 戰鬥中途加入的敵人，下一步才生效，避免更新迴圈中改動清單 */
+  addEnemy(s: Spawn) { if (this.world.grid.heightAt(s.x, s.z) > 900) return; const e = new Enemy(this, s); e.wake(); this.born.push(e); }
   attackers() { return this.enemies.filter((e) => e.state === 'attack' && !e.isBoss).length; }
   nearestBroken(p: THREE.Vector3, r: number) { return this.enemies.filter((e) => e.state === 'broken' && Math.abs(e.pos.y - p.y) < 1.5 && e.pos.distanceTo(p) < r + e.radius).sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p))[0]; }
   stop(t: number) { this.freeze = Math.max(this.freeze, t); }
@@ -132,7 +138,7 @@ export class Game {
     setTimeout(() => {
       if (g !== this.gen) return;
       if (this.save.level + 1 < LEVELS.length) { this.save.level++; writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
-      this.panel(() => this.ui.crawl('殘鐘', ['你握住鐘繩。', '第一聲，墓園裡的人躺下了。', '第二聲，城砦上的人放下了矛。', '第三聲響起的時候，你忽然想不起，是誰教你敲鐘的。', '但你沒有鬆手。'], '回到標題', () => { this.save = { ...newSave() }; writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
+      this.panel(() => this.ui.crawl('殘鐘', ['你把鐘舌掛了回去，握住鐘繩。', '第一聲，墓園裡的人躺下了，城砦上的人放下了矛。', '第二聲，湖上開走了一艘船。', '第三聲，你等著忘記些什麼。', '可是什麼也沒有少。', '塔頂上，伊蓮忽然抬起頭，喊了你的名字。'], '回到標題', () => { this.save = { ...newSave() }; writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
     }, 1400);
   }
 
@@ -155,14 +161,14 @@ export class Game {
       near(g.def.lx, g.def.lz, '拉下拉桿', () => { this.world.openGate(g); this.save.opened.push(g.def.id); writeSave(this.save); this.audio.play('gate'); this.cam.shake(0.25); this.flowCell = -1; this.ui.toast('捷徑已開啟'); });
       const gx = (g.def.x + g.def.w / 2) * CELL, gz = (g.def.z + g.def.d / 2) * CELL; near(gx, gz, '從這一側打不開', () => this.audio.play('block', 0.5), 1.2);
     }
-    if (this.world.exit.visible) near(b.exit.x, b.exit.z, this.save.level === LEVELS.length - 1 ? '敲響最後的鐘' : '敲響殘鐘，前往下一處', () => this.nextLevel(), 0.6);
+    if (this.world.exit.visible) near(b.exit.x, b.exit.z, this.world.def.exitText ?? '敲響殘鐘，前往下一處', () => this.nextLevel(), 0.6);
     this.ui.setPrompt(text);
     if (this.input.take('interact') && this.interact) (this.interact as () => void)();
   }
 
   private updateLock() {
     const p = this.player.pos, L = this.lock;
-    const cand = () => this.enemies.filter((e) => e.alive && e.state !== 'dormant' && e.pos.distanceTo(p) < 19 && Math.abs(e.pos.y - p.y) < 7 && this.world.grid.sight(p.x, p.y + 1.6, p.z, e.pos.x, e.pos.y + 1.4, e.pos.z)).map((e) => ({ e, a: angDiff(this.cam.yaw, Math.atan2(e.pos.x - p.x, e.pos.z - p.z)), d: e.pos.distanceTo(p) }));
+    const cand = () => this.enemies.filter((e) => e.alive && e.state !== 'dormant' && !(e.hidden && !e.isBoss) && e.pos.distanceTo(p) < 19 && Math.abs(e.pos.y - p.y) < 7 && this.world.grid.sight(p.x, p.y + 1.6, p.z, e.pos.x, e.pos.y + 1.4, e.pos.z)).map((e) => ({ e, a: angDiff(this.cam.yaw, Math.atan2(e.pos.x - p.x, e.pos.z - p.z)), d: e.pos.distanceTo(p) }));
     const pick = (max: number) => cand().filter((c) => Math.abs(c.a) < max).sort((a, b) => a.d + Math.abs(a.a) * 6 - b.d - Math.abs(b.a) * 6)[0]?.e;
     if (this.input.take('lock')) { if (L) this.lock = undefined; else { this.lock = pick(1.1); if (!this.lock) this.cam.yaw = this.player.yaw; } }
     // 滾輪或 U／I 切換鎖定目標
@@ -197,9 +203,10 @@ export class Game {
   private step(dt: number) {
     // 大 dt 拆小步，低幀率時判定仍然準確
     const n = Math.ceil(dt / 0.02), h = dt / n;
-    for (let i = 0; i < n; i++) { this.player.update(h); for (const e of this.enemies) e.update(h); this.hazards.update(h); this.input.tick(h); }
+    for (let i = 0; i < n; i++) { this.player.update(h); for (const e of this.enemies) e.warded = false; for (const e of this.enemies) if (e.def.special === 'ward') e.update(h); for (const e of this.enemies) if (e.def.special !== 'ward') e.update(h);
+      if (this.born.length) { this.enemies.push(...this.born); this.born = []; } this.hazards.update(h); this.input.tick(h); }
     this.updateFlow(); this.updateLock(); this.checkBoss(); this.scan();
   }
-  render() { const g = this.composer.passes[this.composer.passes.length - 1] as ShaderPass; const d = g.uniforms.d as { value: number }; d.value += ((this.player.dead ? 1 : 0) - d.value) * 0.04; this.composer.render(); }
+  render() { const d = this.style.uniforms.d as { value: number }; d.value += ((this.player.dead ? 1 : 0) - d.value) * 0.04; this.composer.render(); }
   init() { this.resize(); this.start(); }
 }

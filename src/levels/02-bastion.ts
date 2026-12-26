@@ -22,6 +22,7 @@ export const bastion: LevelDef = {
     fog: 0x9b8c7c, fogDensity: 0.013, hemiSky: 0xaab2bc, hemiGround: 0x4a443c, hemiPower: 2.1,
     mote: 0xff9a50, grass: 0x8a6a3c, exposure: 1.1, backdrop: 'spires',
   },
+  root: 49,
   build(b) {
     b.pit(12, 43, 28, 9); b.pit(48, 12, 4, 28);
     b.floor(22, 52, 8, 6, 0, 'paving');

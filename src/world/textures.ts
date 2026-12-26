@@ -34,6 +34,18 @@ const DEFS: Record<string, { fn: Fn; scale: number; rough: number }> = {
   tile: { fn: masonry(4, 4, 0.004, 0, [104, 104, 110], [146, 145, 146], [66, 66, 72], 21), scale: 4, rough: 0.45 },
   dirt: { fn: ground([92, 82, 58], [112, 104, 66], [70, 60, 46], 2), scale: 5, rough: 1 },
   mud: { fn: ground([58, 56, 44], [72, 72, 54], [40, 40, 36], 5), scale: 5, rough: 0.35 },
+  // 水鄉：白灰牆，下緣受潮發黑
+  plaster: { fn: (u, v) => { const n = fbm(u, v, 4, 33), m = fbm(u, v, 12, 35), crack = Math.abs(fbm(u, v, 6, 37) - 0.5) < 0.012 ? 1 : 0; const k = 0.86 + n * 0.22 - m * 0.08; return { c: mix([214, 208, 194], [150, 148, 138], clamp(n * 1.9 - 0.75, 0, 1)).map((x) => x * k * (1 - crack * 0.4)) as [number, number, number], h: 0.6 + n * 0.2 - crack * 0.5 }; }, scale: 8, rough: 1 },
+  // 鑄坑：鉚釘鐵板
+  iron: { fn: (u, v) => { const x = (u * 3) % 1, y = (v * 2) % 1, e = Math.min(x, 1 - x, (Math.min(y, 1 - y) * 3) / 2), n = fbm(u, v, 5, 81), seam = e < 0.03 ? 0 : 1; const rx = Math.abs(((x * 5) % 1) - 0.5), ry = Math.min(Math.abs(y - 0.09), Math.abs(y - 0.91)); const riv = Math.hypot(rx / 5, ry / 1.5) < 0.022 ? 1 : 0, rust = clamp(n * 2.4 - 1.2, 0, 1); return { c: mix(mix([20, 18, 18], [92, 88, 88], seam), [128, 74, 44], rust * seam * 0.6).map((q) => q * (0.7 + n * 0.5) + riv * 60) as [number, number, number], h: seam * 0.5 + riv * 0.5 + n * 0.08 }; }, scale: 6, rough: 0.6 },
+  // 素描：幾乎空白的紙面
+  blank: { fn: (u, v) => { const n = fbm(u, v, 3, 91); const k = 196 + n * 40; return { c: [k, k, k * 0.985], h: n * 0.1 }; }, scale: 9, rough: 1 },
+  graph: { fn: (u, v) => { const n = fbm(u, v, 3, 91), e = Math.min(u, 1 - u, v, 1 - v), k = (196 + n * 40) * (e < 0.012 ? 0.5 : 1); return { c: [k, k, k * 0.985], h: n * 0.1 }; }, scale: 4, rough: 1 },
+  slate: { fn: masonry(8, 3, 0.005, 0.5, [84, 98, 100], [108, 122, 118], [48, 58, 60], 31), scale: 4, rough: 0.8 },
+  shallow: { fn: masonry(4, 3, 0.006, 0.37, [44, 78, 80], [58, 96, 94], [26, 52, 56], 41), scale: 4, rough: 0.12 },
+  plank: { fn: masonry(9, 1, 0.006, 0.43, [92, 78, 60], [118, 102, 78], [38, 32, 26], 51), scale: 3, rough: 0.9 },
+  basalt: { fn: masonry(3, 3, 0.006, 0.33, [84, 80, 82], [110, 102, 100], [50, 44, 44], 61), scale: 4, rough: 0.85 },
+  ash: { fn: ground([112, 110, 108], [128, 124, 118], [94, 92, 92], 71), scale: 6, rough: 1 },
   rock: { fn: (u, v) => { const n = fbm(u, v, 3, 8), st = fbm(u * 1, v * 1, 5, 13), l = Math.abs(((v * 7 + n * 2.2) % 1) - 0.5) * 2; const k = 0.55 + n * 0.45 + l * 0.18; return { c: mix([92, 90, 80], [128, 122, 102], st).map((x) => x * k) as [number, number, number], h: n * 0.6 + l * 0.4 }; }, scale: 6, rough: 1 },
 };
 const cache = new Map<string, THREE.MeshStandardMaterial>();

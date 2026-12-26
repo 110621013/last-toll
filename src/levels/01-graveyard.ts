@@ -20,6 +20,7 @@ export const graveyard: LevelDef = {
     fog: 0x8a8d80, fogDensity: 0.017, hemiSky: 0xa9bcc0, hemiGround: 0x3b3a2c, hemiPower: 2.3,
     mote: 0xe8d9a0, grass: 0xa8a45c, exposure: 1.12, backdrop: 'bell',
   },
+  root: 55,
   build(b) {
     b.floor(17, 55, 10, 7, 0, 'dirt');          // 出生點
     b.floor(20, 49, 4, 6, 0, 'dirt');           // 小徑
