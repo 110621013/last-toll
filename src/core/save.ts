@@ -9,5 +9,5 @@ const read = <T>(k: string): Partial<T> | null => { try { return JSON.parse(loca
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式等情況：不存檔也能玩 */ } };
 export const loadSave = (): SaveData | null => { const s = read<SaveData>(KEY); return s ? { ...newSave(), ...s } : null; };
 export const writeSave = (s: SaveData) => write(KEY, s);
-export const loadSettings = (): Settings => ({ sens: 1, volume: 0.7, quality: 'high', ...read<Settings>(SET) });
+export const loadSettings = (): Settings => ({ sens: 1, volume: 0.7, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', ...read<Settings>(SET) });
 export const writeSettings = (s: Settings) => write(SET, s);

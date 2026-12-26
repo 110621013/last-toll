@@ -56,6 +56,7 @@ button { font: inherit; color: var(--ink); background: transparent; border: 1px 
 button:hover:not(:disabled), button:focus-visible { background: rgba(216,180,104,.18); border-color: var(--gold); outline: none; }
 button:disabled { opacity: .35; cursor: default; }
 .acts { display: flex; gap: 12px; margin-top: 24px; flex-wrap: wrap; }
+input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset: 5px; }
 input[type=range] { width: 190px; accent-color: var(--gold); }
 
 .title { position: absolute; inset: 0; pointer-events: auto; display: grid; grid-template-rows: 1fr auto; padding: 8vh 7vw 6vh; background: linear-gradient(90deg, rgba(6,6,9,.86), rgba(6,6,9,.35) 55%, transparent); }
@@ -66,3 +67,26 @@ input[type=range] { width: 190px; accent-color: var(--gold); }
 .keys { display: flex; flex-wrap: wrap; gap: 9px 24px; font-size: 14px; color: var(--dim); max-width: 960px; } .keys span { white-space: nowrap; } .keys kbd { color: var(--ink); margin-right: 6px; }
 .crawl { text-align: center; font-size: 23px; line-height: 2.5; }
 @media (max-height: 640px) { .title { padding: 4vh 6vw; } .title h1 { font-size: 72px; } .title .menu { margin-top: 3vh; } }
+
+/* ── 觸控 ── */
+.touch { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+.tb { --u: clamp(.82px, .256vh, 1.25px); position: absolute; width: calc(var(--d) * var(--u)); height: calc(var(--d) * var(--u)); right: calc(var(--r) * var(--u) + env(safe-area-inset-right)); bottom: calc(var(--b) * var(--u) + env(safe-area-inset-bottom)); border-radius: 50%; display: grid; place-items: center; font-size: 14px; white-space: nowrap; background: rgba(10,10,12,.46); border: 1px solid rgba(236,228,208,.5); text-shadow: 0 1px 3px #000; touch-action: none; }
+.tb.dn { background: rgba(216,180,104,.5); border-color: var(--gold); }
+.tb.light { border-color: var(--gold); font-size: 16px; }
+.tb.menu { right: calc(16px + env(safe-area-inset-right)); top: 14px; bottom: auto; width: 54px; height: 34px; border-radius: 4px; }
+.stick { position: absolute; width: 104px; height: 104px; margin: -52px; border-radius: 50%; border: 1px solid rgba(236,228,208,.45); background: rgba(10,10,12,.3); pointer-events: none; }
+.stick i { position: absolute; inset: 29px; border-radius: 50%; background: rgba(236,228,208,.6); }
+.tip { display: none; color: var(--dim); font-size: 14px; }
+#rotate { display: none; }
+.is-touch .title .keys, .is-touch .kb, .is-touch .flask, .is-touch .prompt kbd, .is-touch .card .keys { display: none; }
+.is-touch .tip { display: block; }
+.is-touch .bars { left: calc(16px + env(safe-area-inset-left)); top: 14px; transform: scale(.72); transform-origin: 0 0; }
+.is-touch .embers { top: 12px; bottom: auto; right: calc(84px + env(safe-area-inset-right)); font-size: 17px; } .is-touch .embers::before { top: 12px; width: 9px; height: 9px; }
+.is-touch .toast { top: 58px; right: 20px; font-size: 14px; }
+.is-touch .boss { top: 58px; bottom: auto; width: 46vw; } .is-touch .boss h3 { font-size: 15px; margin-bottom: 3px; } .is-touch .boss .bar { height: 8px; } .is-touch .boss .po { height: 4px; }
+.is-touch .prompt { bottom: 20px; pointer-events: auto; padding: 13px 30px; font-size: 16px; border: 1px solid var(--line); background: rgba(8,8,10,.8); }
+.is-touch .sub, .is-touch .boss:not(.hide) ~ .sub { bottom: 74px; font-size: 16px; width: 52vw; }
+.is-touch .banner h2 { font-size: 38px; } .is-touch .banner p { font-size: 15px; }
+.is-touch .card { padding: 18px 24px; } .is-touch .card h2 { font-size: 20px; margin-bottom: 8px; } .is-touch .card p { font-size: 15px; line-height: 1.7; } .is-touch .row { padding: 6px 0; font-size: 15px; } .is-touch .acts { margin-top: 14px; }
+.is-touch .crawl { font-size: 17px; line-height: 2; }
+@media (orientation: portrait) { .is-touch #rotate { display: grid; place-items: center; position: fixed; inset: 0; background: #0a0a0c; font-size: 22px; } }

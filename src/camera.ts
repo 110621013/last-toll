@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { KEY_TURN } from './config';
 import { angDiff, clamp, damp } from './core/math';
 import type { Game } from './game';
 
@@ -6,7 +7,7 @@ import type { Game } from './game';
 export class CameraRig {
   yaw = Math.PI; pitch = 0.2;
   readonly cam = new THREE.PerspectiveCamera(62, 1, 0.08, 900);
-  private focus = new THREE.Vector3(); private dist = 5; private sh = 0; private off = 0; private t = 0;
+  private focus = new THREE.Vector3(); private dist = 5; private sh = 0; private off = 0; private turnV = 0; private t = 0;
   constructor(private g: Game) {}
   shake(v: number) { this.sh = Math.min(0.6, this.sh + v); }
   snap(yaw: number) { this.yaw = yaw; this.pitch = 0.16; this.focus.copy(this.g.player.pos).y += 1.55; this.dist = 5; }
@@ -19,7 +20,13 @@ export class CameraRig {
       if (d > 0.8) this.yaw += angDiff(this.yaw, Math.atan2(L.pos.x - p.pos.x, L.pos.z - p.pos.z)) * damp(7, dt);
       const want = clamp(0.27 - (L.pos.y - p.pos.y) * 0.07 - (L.rig.height - 1.8) * 0.03, -0.25, 0.65);
       this.pitch += (want - this.pitch) * damp(4, dt); this.pitch = clamp(this.pitch + i.my * s * 0.3, -0.5, 1.1);
-    } else { this.yaw -= i.mx * s; this.pitch = clamp(this.pitch + i.my * s, -0.75, 1.25); }
+    } else {
+      this.yaw -= i.mx * s; this.pitch = clamp(this.pitch + i.my * s, -0.75, 1.25);
+      // 鍵盤轉視角：起步與停止都平滑；轉動時俯仰慢慢回正，沒有滑鼠也不會卡在奇怪的角度
+      const k = +i.held('camLeft') - +i.held('camRight');
+      this.turnV += (k * KEY_TURN * g.settings.sens - this.turnV) * damp(14, dt); this.yaw += this.turnV * dt;
+      if (k) this.pitch += (0.18 - this.pitch) * damp(2.5, dt);
+    }
     i.mx = i.my = 0;
     const boss = g.boss?.awake ? 1.7 : 0, want = 4.5 + boss, look = p.pos.clone(); look.y += 1.55 + boss * 0.12;
     // 鎖定時鏡頭往右肩偏，主角才不會擋住對手

@@ -15,6 +15,7 @@ import { loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveDat
 import { Fx } from './fx';
 import { Hazards } from './hazards';
 import { LEVELS } from './levels';
+import { Touch } from './ui/touch';
 import { UI } from './ui/ui';
 import { CELL } from './world/grid';
 import { World } from './world/world';
@@ -26,24 +27,26 @@ const ITEM = { shard: '鐘火瓶碎片：回復次數 +1', stone: '磨刃石：�
 export class Game {
   scene = new THREE.Scene(); renderer: THREE.WebGLRenderer; composer!: EffectComposer; private bloom?: UnrealBloomPass;
   input: Input; audio = new Audio(); settings = loadSettings(); save: SaveData = loadSave() ?? newSave();
-  world!: World; player: Player; enemies: Enemy[] = []; boss?: Enemy; cam: CameraRig; fx: Fx; hazards: Hazards; ui: UI;
+  world!: World; player: Player; enemies: Enemy[] = []; boss?: Enemy; cam: CameraRig; fx: Fx; hazards: Hazards; ui: UI; touch: Touch;
   lock?: Enemy; flow!: Int16Array;
   mode: Mode = 'title';
   time = 0;
   private flowCell = -1; private freeze = 0; private slowT = 0; private slowK = 1; private stain?: { x: number; y: number; z: number; n: number; o: THREE.Sprite };
   private interact?: () => void; private bossFight = false; private spawned = 0; private gen = 0;
-  /** 測試時不需要滑鼠鎖定 */
+  /** 觸控或測試時不使用滑鼠鎖定 */
   noLock = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.input = new Input(canvas); this.cam = new CameraRig(this); this.fx = new Fx(this.scene); this.hazards = new Hazards(this); this.player = new Player(this); this.scene.add(this.player.rig.root); this.ui = new UI(this);
+    this.input = new Input(canvas); this.cam = new CameraRig(this); this.fx = new Fx(this.scene); this.hazards = new Hazards(this); this.player = new Player(this); this.scene.add(this.player.rig.root); this.ui = new UI(this); this.touch = new Touch(this); this.touch.mount(this.ui.root);
     this.setupPost(); this.applySettings();
     addEventListener('resize', () => this.resize());
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.mode === 'play' && !this.noLock) this.pause(); });
     canvas.addEventListener('click', () => { if (this.mode === 'play' && !document.pointerLockElement) this.grab(); });
+    // 沒有鎖定滑鼠時瀏覽器不會通知，Esc 要自己接
+    addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && this.mode === 'play' && !document.pointerLockElement) this.pause(); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyF' && this.mode === 'panel' && !e.repeat && performance.now() - this.panelAt > 250) this.resume(); });
   }
   private panelAt = 0;
@@ -56,14 +59,14 @@ export class Game {
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, d: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform sampler2D tDiffuse; uniform float d; void main(){ vec4 c=texture2D(tDiffuse,u); float l=dot(c.rgb,vec3(.3,.59,.11)); c.rgb=mix(vec3(l),c.rgb,mix(1.08,.15,d)); c.rgb=mix(c.rgb,c.rgb*c.rgb*(3.-2.*c.rgb),.3); vec2 q=u-.5; c.rgb*=1.-dot(q,q)*.75; gl_FragColor=c; }' }));
   }
-  private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, this.settings.quality === 'high' ? 1.5 : 1); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
+  private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, (this.settings.quality === 'high' ? 1.5 : 1) + (this.touch.on ? 0.4 : 0)); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
   applySettings() { writeSettings(this.settings); this.audio.setVolume(this.settings.volume); }
 
   // ───── 流程 ─────
   start() { this.toTitle(); this.renderer.setAnimationLoop((t) => this.frame(t)); }
   toTitle() { this.mode = 'title'; this.input.enabled = false; this.gen++; this.load(this.save.level); this.ui.showHud(false); this.ui.fade(false); this.ui.title(!!loadSave()); document.exitPointerLock?.(); }
   begin(fresh: boolean) {
-    this.audio.start();
+    this.audio.start(); this.touch.fullscreen();
     if (fresh) { this.save = newSave(); writeSave(this.save); }
     this.load(this.save.level); this.enter();
   }
@@ -152,7 +155,9 @@ export class Game {
     const cand = () => this.enemies.filter((e) => e.alive && e.state !== 'dormant' && e.pos.distanceTo(p) < 19 && Math.abs(e.pos.y - p.y) < 7 && this.world.grid.sight(p.x, p.y + 1.6, p.z, e.pos.x, e.pos.y + 1.4, e.pos.z)).map((e) => ({ e, a: angDiff(this.cam.yaw, Math.atan2(e.pos.x - p.x, e.pos.z - p.z)), d: e.pos.distanceTo(p) }));
     const pick = (max: number) => cand().filter((c) => Math.abs(c.a) < max).sort((a, b) => a.d + Math.abs(a.a) * 6 - b.d - Math.abs(b.a) * 6)[0]?.e;
     if (this.input.take('lock')) { if (L) this.lock = undefined; else { this.lock = pick(1.1); if (!this.lock) this.cam.yaw = this.player.yaw; } }
-    if (this.input.wheel && L) { const dir = -Math.sign(this.input.wheel); const n = cand().filter((c) => c.e !== L && c.a * dir > 0).sort((a, b) => Math.abs(a.a) - Math.abs(b.a))[0]; if (n) this.lock = n.e; }
+    // 滾輪或 U／I 切換鎖定目標
+    const sw = L ? +this.input.take('camLeft') - +this.input.take('camRight') : 0;
+    if ((this.input.wheel || sw) && L) { const dir = sw || -Math.sign(this.input.wheel); const n = cand().filter((c) => c.e !== L && c.a * dir > 0).sort((a, b) => Math.abs(a.a) - Math.abs(b.a))[0]; if (n) this.lock = n.e; }
     this.input.wheel = 0;
     if (this.lock && (!this.lock.alive || (!this.lock.isBoss && this.lock.pos.distanceTo(p) > 23))) this.lock = this.lock.alive ? undefined : pick(1.6);
     if (this.player.dead) this.lock = undefined;
@@ -176,7 +181,7 @@ export class Game {
       this.audio.update(real, this.boss?.phase ?? 1);
     } else if (this.mode === 'title') { const b = this.world.b; this.cam.yaw = Math.PI + Math.sin(this.time * 0.06) * 0.35; this.cam.pitch = 0.05; this.cam.update(real); this.player.rig.root.position.set(b.spawn.x, this.player.pos.y, b.spawn.z); this.player.rig.root.rotation.y = Math.PI; this.player.rig.pose({}, real, 6); this.fx.update(real); }
     else { this.player.rig.pose(this.player.state === 'rest' ? { hips: [0, 0, 0], y: -0.45, thR: [-0.2, 0, 0], knR: [2, 0, 0], thL: [-1.5, 0, 0], knL: [1.5, 0, 0], spine: [0.35, 0, 0] } : {}, real, 6); }
-    this.world.update(real, this.time, this.player.pos, this.cam.cam.position); this.ui.update(real);
+    this.world.update(real, this.time, this.player.pos, this.cam.cam.position); this.ui.update(real); this.touch.update();
   }
   private step(dt: number) {
     // 大 dt 拆小步，低幀率時判定仍然準確

@@ -21,7 +21,7 @@ export class Player {
   private stamDelay = 0; private postDelay = 0;
   private atk?: PlayerAttack; private atkName: PlayerAttackName = 'light1'; private combo = 0; private comboT = 0; private hits = new Set<Enemy>();
   private rollDir = new THREE.Vector3(); private rolled = false; private invuln = 0;
-  private stepT = 0; private airT = 0; private healed = false; private target?: Enemy; private fallFrom = 0;
+  private push = 0; private stepT = 0; private airT = 0; private healed = false; private target?: Enemy; private fallFrom = 0;
   private safe = new THREE.Vector3();
 
   constructor(private g: Game) {}
@@ -43,8 +43,10 @@ export class Player {
 
   private wish() {
     const i = this.g.input, y = this.g.cam.yaw;
-    const f = +i.held('forward') - +i.held('back'), r = +i.held('right') - +i.held('left');
+    const f = +i.held('forward') - +i.held('back') + i.stick.y, r = +i.held('right') - +i.held('left') + i.stick.x;
     const v = new THREE.Vector3(Math.sin(y) * f - Math.cos(y) * r, 0, Math.cos(y) * f + Math.sin(y) * r);
+    // 搖桿推一半就慢走；鍵盤斜走不會比較快
+    this.push = Math.min(1, v.length());
     return v.lengthSq() > 0 ? v.normalize() : v;
   }
 
@@ -67,7 +69,7 @@ export class Player {
         this.sprinting = i.held('roll') && this.rolled && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
         if (!i.held('roll')) this.rolled = false;
         if (this.sprinting) { this.stamina -= P.sprintCost * dt; this.stamDelay = 0.3; }
-        const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run, k = damp(this.grounded ? 14 : 2.5, dt);
+        const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run * Math.max(0.4, this.push), k = damp(this.grounded ? 14 : 2.5, dt);
         slide(this.vel.x + (w.x * max - this.vel.x) * k, this.vel.z + (w.z * max - this.vel.z) * k);
         speed = Math.hypot(this.vel.x, this.vel.z);
         if (lock && !this.sprinting) {

@@ -24,11 +24,15 @@ export type PlayerAttackName = keyof typeof PLAYER_ATTACKS;
 
 export const levelCost = (lv: number) => Math.round(90 + lv * 55 + lv * lv * 6);
 
+/** 用鍵盤轉視角的速度（弧度／秒），會再乘上靈敏度設定 */
+export const KEY_TURN = 2.3;
+
 /** 鍵位（KeyboardEvent.code）。同一動作可以放多個鍵 */
 export const KEYS = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   roll: ['ShiftLeft', 'KeyC'], jump: ['Space'], guard: ['KeyE'],
   lock: ['KeyQ', 'Mouse1'], heal: ['KeyR'], interact: ['KeyF'],
-  light: ['Mouse0'], heavy: ['Mouse2', 'KeyV'],
+  light: ['Mouse0', 'KeyJ'], heavy: ['Mouse2', 'KeyK', 'KeyV'],
+  camLeft: ['KeyU'], camRight: ['KeyI'],
 } as const;
 export type Action = keyof typeof KEYS;

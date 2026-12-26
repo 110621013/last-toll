@@ -4,7 +4,7 @@ import { levelCost } from '../config';
 import { clamp } from '../core/math';
 import type { Game } from '../game';
 
-const KEYHELP: [string, string][] = [['WASD', '移動'], ['滑鼠', '視角'], ['左鍵', '輕攻擊'], ['右鍵', '重攻擊'], ['L Shift', '翻滾，按住衝刺'], ['Space', '跳躍'], ['E', '舉盾，抓準瞬間為完美格擋'], ['Q', '鎖定，滾輪換目標'], ['R', '回復'], ['F', '互動'], ['Esc', '選單']];
+const KEYHELP: [string, string][] = [['WASD', '移動'], ['滑鼠 / U I', '視角'], ['左鍵 / J', '輕攻擊'], ['右鍵 / K', '重攻擊'], ['L Shift', '翻滾，按住衝刺'], ['Space', '跳躍'], ['E', '舉盾，抓準瞬間為完美格擋'], ['中鍵 / Q', '鎖定，滾輪或 U I 換目標'], ['R', '回復'], ['F', '互動'], ['Esc', '選單']];
 const el = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 const bar = (c: string, l = '') => `<div class="bar ${c}">${c === 'po' ? '' : '<b></b>'}<i></i>${l ? `<span class="lbl">${l}</span>` : ''}</div>`;
 
@@ -22,6 +22,14 @@ export class UI {
     this.hud.append(this.vig, this.bars, this.flask, this.embers, this.lockEl, this.crit, this.boss, this.sub, this.prompt, this.toasts);
     for (let i = 0; i < 8; i++) { const f = el('foe hide', bar('hp') + bar('po')); this.foes.push(f); this.hud.append(f); }
     this.root.append(this.hud, this.banner, this.fadeEl);
+    this.prompt.addEventListener('pointerdown', (e) => { e.stopPropagation(); g.input.press('interact'); g.input.release('interact'); });
+    // 選單可用方向鍵或 W／S 移動，Enter 確認
+    addEventListener('keydown', (e) => {
+      const d = ['ArrowDown', 'KeyS'].includes(e.code) ? 1 : ['ArrowUp', 'KeyW'].includes(e.code) ? -1 : 0;
+      if (!this.over || !d) return;
+      const l = [...this.over.querySelectorAll<HTMLElement>('button:not(:disabled), input')]; if (!l.length) return;
+      e.preventDefault(); const i = l.indexOf(document.activeElement as HTMLElement); l[i < 0 ? 0 : (i + d + l.length) % l.length].focus();
+    });
   }
   get panelOpen() { return !!this.over; }
   showHud(on: boolean) { this.hud.classList.toggle('hide', !on); }
@@ -53,12 +61,12 @@ export class UI {
   showBanner(kind: string, h: string, p: string, sec: number) { this.banner.className = `banner ${kind} on`; this.banner.innerHTML = `<h2>${h}</h2><p>${p}</p>`; setTimeout(() => this.banner.classList.remove('on'), sec * 1000); }
   fade(on: boolean) { this.fadeEl.classList.toggle('on', on); }
 
-  private open(node: HTMLElement) { this.close(); this.over = node; this.root.append(node); node.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true }); }
+  private open(node: HTMLElement) { this.close(); this.over = node; this.root.append(node); node.querySelector<HTMLElement>('button:not(:disabled), input')?.focus({ preventScroll: true }); }
   close() { this.over?.remove(); this.over = undefined; }
   private on(n: HTMLElement, id: string, f: () => void) { n.querySelector(`[data-a="${id}"]`)?.addEventListener('click', () => { this.g.audio.play('ui'); f(); }); }
 
   title(hasSave: boolean) {
-    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}<button data-a="new">新的旅程</button><button data-a="set">設定</button></div></div><div class="keys">${KEYHELP.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div>`);
+    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}<button data-a="new">新的旅程</button><button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。按住翻滾可衝刺，鎖定後左右滑動換目標。</div><div class="keys">${KEYHELP.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div>`);
     this.on(n, 'cont', () => this.g.begin(false)); this.on(n, 'new', () => { if (!hasSave || n.querySelector('[data-a=new]')!.textContent === '確定覆蓋存檔？') this.g.begin(true); else n.querySelector('[data-a=new]')!.textContent = '確定覆蓋存檔？'; }); this.on(n, 'set', () => this.settings(() => this.title(hasSave)));
     this.open(n);
   }
@@ -72,12 +80,12 @@ export class UI {
     const n = el('panel', `<div class="card"><h2>暫停</h2><div class="keys">${KEYHELP.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div><div class="acts"><button data-a="res">繼續</button><button data-a="set">設定</button><button data-a="quit">回到標題</button></div></div>`);
     this.on(n, 'res', () => this.g.resume()); this.on(n, 'set', () => this.settings(() => this.pause())); this.on(n, 'quit', () => this.g.toTitle()); this.open(n);
   }
-  note(title: string, text: string) { const n = el('panel', `<div class="card"><h2>${title}</h2><p>${text}</p><div class="acts"><button data-a="ok">闔上 (F)</button></div></div>`); this.on(n, 'ok', () => this.g.resume()); this.open(n); }
+  note(title: string, text: string) { const n = el('panel', `<div class="card"><h2>${title}</h2><p>${text}</p><div class="acts"><button data-a="ok">闔上<span class="kb"> (F)</span></button></div></div>`); this.on(n, 'ok', () => this.g.resume()); this.open(n); }
   rest() {
     const g = this.g, s = g.save, cost = levelCost(s.lv), can = s.embers >= cost;
     const r = (k: 'vig' | 'end' | 'str', t: string, d: string) => `<div class="row"><span>${t} ${s[k]}<small>${d}</small></span><button data-a="${k}" ${can ? '' : 'disabled'}>提升</button></div>`;
-    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="acts"><button data-a="ok">起身 (F)</button></div></div>`);
-    for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.rest(); }); this.on(n, 'ok', () => g.resume()); this.open(n);
+    const n = el('panel', `<div class="card"><h2>鐘火</h2><div class="row"><span>等級 ${s.lv}</span><span>餘燼 ${s.embers}，下一級需要 ${cost}</span></div>${r('vig', '體魄', `最大生命 ${g.player.maxHp}，提升 +14`)}${r('end', '氣息', `最大耐力 ${g.player.maxStamina}，提升 +8`)}${r('str', '劍勢', `攻擊倍率 ${g.player.atkMul.toFixed(2)}，提升 +0.08`)}<div class="acts"><button data-a="ok">起身<span class="kb"> (F)</span></button></div></div>`);
+    for (const k of ['vig', 'end', 'str'] as const) this.on(n, k, () => { g.levelUp(k); this.rest(); this.over?.querySelector<HTMLElement>(`[data-a="${k}"]:not(:disabled)`)?.focus(); }); this.on(n, 'ok', () => g.resume()); this.open(n);
   }
   crawl(title: string, lines: string[], btn: string, done: () => void) { const n = el('panel', `<div class="crawl">${title ? `<h2 style="font-weight:500;color:var(--gold)">${title}</h2>` : ''}${lines.map((l) => `<div>${l}</div>`).join('')}<div class="acts" style="justify-content:center"><button data-a="ok">${btn}</button></div></div>`); n.style.background = 'rgba(5,5,7,.9)'; this.on(n, 'ok', done); this.open(n); }
 }
