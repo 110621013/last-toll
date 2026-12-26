@@ -156,3 +156,8 @@ body[data-art=sketch] .ammo { background: rgba(10,10,14,.55); padding: 6px 12px;
 .arms .guns { gap: 5px; } .arms .guns button { padding: 4px 12px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; font-size: 15px; } .arms .guns button:disabled { grid-template-columns: 1fr auto; } .arms .guns small { font-size: 12px; } .arms .guns kbd { font-size: 12px; min-width: 18px; padding: 1px 4px; margin: 0; } .slot .lock1 { grid-column: 2; font-size: 14px; }
 .is-fps .arms { grid-template-columns: 180px 215px 1fr; gap: 26px; } .is-touch.is-fps .arms { grid-template-columns: 130px 150px 1fr; gap: 14px; }
 .step { display: flex; align-items: center; gap: 10px; } .step b { min-width: 54px; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; } .step button { padding: 4px 14px; }
+/* 手機：按鈕文字跟著按鈕縮放；字幕、提示、擊殺訊息避開右側按鈕，彼此也不重疊 */
+.tb:not(.menu) { font-size: max(10.5px, calc(13.5 * var(--u))); } .tb.light { font-size: max(12px, calc(16 * var(--u))); }
+.is-touch .sub, .is-touch .boss:not(.hide) ~ .sub { width: 36vw; }
+.is-touch .toast { top: 10px; right: auto; left: 50%; translate: -50% 0; width: max-content; max-width: 36vw; justify-items: center; font-size: 13px; } .is-touch .toast div { padding: 6px 12px; }
+.is-touch .feed { right: auto; left: calc(16px + env(safe-area-inset-left)); top: 66px; justify-items: start; }

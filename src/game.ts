@@ -50,7 +50,7 @@ export class Game {
   lock?: Enemy; flow!: Int16Array;
   mode: Mode = 'title';
   time = 0;
-  private flowCell = -1; private freeze = 0; private slowT = 0; private slowK = 1; private stain?: { x: number; y: number; z: number; n: number; o: THREE.Sprite };
+  private flowCell = -1; private freeze = 0; private slowT = 0; private slowK = 1; private stain?: { x: number; y: number; z: number; n: number; o: THREE.Object3D };
   private interact?: () => void; private bossFight = false; private spawned = 0; private gen = 0;
   /** 觸控或測試時不使用滑鼠鎖定 */
   noLock = false;
@@ -178,7 +178,7 @@ export class Game {
     // 死在頭目場裡的話，餘燼留在霧門外，不會拿不回來
     const d = this.world.b.bossDoor; if (this.world.inArena(p.x, p.z) && this.boss?.alive) { p.x = (d.x + d.w / 2) * CELL; p.z = (d.z + d.d + 0.7) * CELL; p.y = this.world.grid.visualAt(p.x, p.z); }
     setTimeout(() => { if (g === this.gen) this.ui.fade(true); }, 3000);
-    setTimeout(() => { if (g !== this.gen) return; this.respawn(); if (lost > 0) { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: (this.world.exit.children[1] as THREE.Sprite).material.map, color: 0xffb030, blending: THREE.AdditiveBlending, depthWrite: false })); o.scale.setScalar(1.6); o.position.set(p.x, p.y + 0.6, p.z); this.scene.add(o); this.stain = { x: p.x, y: p.y, z: p.z, n: lost, o }; } this.ui.fade(false); if (remind && this.mode === 'play') this.panel(() => this.ui.tellsTip(foe!.def.name, () => this.resume())); }, 3900);
+    setTimeout(() => { if (g !== this.gen) return; this.respawn(); if (lost > 0) { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: (this.world.exit.children[1] as THREE.Sprite).material.map, color: 0xffb030, blending: THREE.AdditiveBlending, depthWrite: false })); o.scale.setScalar(1.6); o.position.set(p.x, p.y + (this.fps ? 0.85 : 0.6), p.z); const h = new THREE.Group(); h.add(o); if (this.fps) h.add(this.world.gem(o.position, 0xff5010)); this.scene.add(h); this.stain = { x: p.x, y: p.y, z: p.z, n: lost, o: h }; } this.ui.fade(false); if (remind && this.mode === 'play') this.panel(() => this.ui.tellsTip(foe!.def.name, () => this.resume())); }, 3900);
   }
   /** 歇息：補滿狀態，代價是小怪全部重生 */
   restAtBonfire() {
@@ -217,6 +217,8 @@ export class Game {
 
   // ───── 互動 ─────
   private scan() {
+    // 畫面上看不看得到一律跟著存檔，撿得到的就一定要顯示
+    for (const [id, o] of this.world.items) o.visible = !this.save.taken.includes(id);
     const p = this.player.pos, b = this.world.b; let best = 2.1, text: string | null = null; this.interact = undefined;
     const near = (x: number, z: number, t: string, f: () => void, r = 0) => { const d = Math.hypot(p.x - x, p.z - z) - r; if (d < best && Math.abs(this.world.grid.visualAt(x, z) - p.y) < 1.6) { best = d; text = t; this.interact = f; } };
     if (this.player.dead || this.player.state !== 'move') { this.ui.setPrompt(null); return; }

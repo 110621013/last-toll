@@ -209,6 +209,13 @@ export class World {
     m.position.set(x, y, z); m.scale.setScalar(s); m.userData.s = s; this.group.add(m); this.flames.push(m); return m;
   }
 
+  private gems: THREE.Mesh[] = [];
+  /** 射擊模式的道具：不透明的實體水晶。第一人稱走近時光點會掉到畫面下緣，而且只靠加色光在亮地板或部分手機上看不清楚 */
+  gem(at: THREE.Vector3, c: number) {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.17).scale(1, 1.6, 1), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.35, flatShading: true, fog: false }));
+    m.position.copy(at); m.userData.y = at.y; this.gems.push(m); return m;
+  }
+
   private grass() {
     const T = this.def.theme, ms: THREE.Matrix4[] = [], g = this.grid;
     for (let z = 0; z < g.h; z++) for (let x = 0; x < g.w; x++) {
@@ -317,7 +324,10 @@ export class World {
     add([...legs, paint(new THREE.CylinderGeometry(0.07, 0.22, 0.32, 10), 0xb48a44, 0, 1.12, 0), paint(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 10), 0x7c5c2c, 0, 0.95, 0), ...[0, 1, 2, 3, 4, 5, 6].map((i) => paint(new THREE.IcosahedronGeometry(0.14, 0), 0x6a6458, Math.sin(i * 0.9) * 0.5, 0.05, Math.cos(i * 0.9) * 0.5))], T.x, T.z, this.bonfire);
     this.group.add(this.bonfire); this.flame(T.x, y(T.x, T.z) + 0.38, T.z, 1.5, 0xffb050); this.b.torches.push({ x: T.x, y: y(T.x, T.z) - 0.8, z: T.z }); this.grid.solids.push({ x: T.x, z: T.z, r: 0.5 }); }
     for (const n of b.notes) { add([paint(new THREE.BoxGeometry(0.5, 0.75, 0.16), 0x777260, 0, 0.36, 0, -0.18), paint(new THREE.BoxGeometry(0.7, 0.12, 0.4), 0x5c5848, 0, 0.05, 0)], n.x, n.z); this.flame(n.x, y(n.x, n.z) + 0.5, n.z, 0.6, 0x86b8ff); }
-    for (const i of b.items) this.items.set(i.id, this.flame(i.x, y(i.x, i.z) + 0.5, i.z, 0.95, i.kind === 'embers' ? 0xffd890 : i.kind === 'shard' ? 0xffc040 : i.kind === 'rune' ? 0x7fe8d0 : 0xd8c0ff));
+    for (const i of b.items) {
+      const f = this.flame(i.x, y(i.x, i.z) + 0.5, i.z, 0.95, i.kind === 'embers' ? 0xffd890 : i.kind === 'shard' ? 0xffc040 : i.kind === 'rune' ? 0x7fe8d0 : 0xd8c0ff); this.items.set(i.id, f);
+      if (this.guns) { f.position.y += 0.35; const o = new THREE.Group(); o.add(f, this.gem(f.position, { embers: 0xff9a10, shard: 0xffd020, rune: 0x10d8a8, stone: 0xa050ff }[i.kind])); this.group.add(o); this.items.set(i.id, o); }
+    }
     if (this.guns) for (const c of b.chests) {
       const wd = 0x5a3e26, wd2 = 0x4a321e, ir = 0x6e6a62, gold = 0xc89c50, box = (w: number, h: number, d: number, col: number, x = 0, yy = 0, zz = 0) => paint(new THREE.BoxGeometry(w, h, d), col, x, yy, zz);
       const o = new THREE.Group(), lid = new THREE.Group(), body = add([box(1.3, 0.06, 0.62, wd2, 0, 0.03), box(1.3, 0.42, 0.06, wd, 0, 0.24, 0.28), box(1.3, 0.42, 0.06, wd, 0, 0.24, -0.28), box(0.06, 0.42, 0.62, wd, 0.62, 0.24), box(0.06, 0.42, 0.62, wd, -0.62, 0.24), box(1.18, 0.02, 0.5, 0x7a2a22, 0, 0.3), ...[-0.42, 0.42].flatMap((x) => [box(0.09, 0.46, 0.67, ir, x, 0.23)]), ...[-0.62, 0.62].map((x) => box(0.09, 0.44, 0.09, ir, x, 0.23, 0.28))], c.x, c.z, o);
@@ -360,6 +370,7 @@ export class World {
     const s = 48 / 1024, sx = Math.round(p.x / s) * s, sz = Math.round(p.z / s) * s;
     this.sun.target.position.set(sx, p.y, sz); this.sun.position.copy(this.sun.userData.d as THREE.Vector3).multiplyScalar(55).add(this.sun.target.position);
     this.flames.forEach((f, i) => { const k = 0.85 + Math.sin(time * 9 + i * 3) * 0.08 + Math.sin(time * 23 + i) * 0.06; f.scale.setScalar((f.userData.s as number) * k); });
+    this.gems.forEach((m, i) => { m.rotation.y = time * 1.6 + i; m.position.y = (m.userData.y as number) + Math.sin(time * 2.2 + i) * 0.06; });
     for (const c of this.chests.values()) { if (c.open && c.t < 1) c.t = Math.min(1, c.t + dt / 0.55); c.lid.rotation.x = -1.9 * (1 - (1 - c.t) ** 3); }
     const near = [...this.b.torches].sort((a, b) => (a.x - p.x) ** 2 + (a.z - p.z) ** 2 - (b.x - p.x) ** 2 - (b.z - p.z) ** 2);
     this.lights.forEach((l, i) => { const t = near[i]; if (!t) return; l.position.set(t.x, t.y + 2.2, t.z); const d = Math.hypot(t.x - p.x, t.z - p.z); l.intensity = lerp(22, 0, Math.min(1, Math.max(0, (d - 18) / 10))) * (0.9 + Math.sin(time * 11 + i * 2) * 0.08); });
