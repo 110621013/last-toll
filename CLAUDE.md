@@ -10,6 +10,7 @@ three.js 魂系網頁遊戲。純靜態、無後端，打包成單一 HTML，由
 ## 指令
 - `npm run dev` 開發，`npm test` 單元測試，`npm run build` 型別檢查加打包。推送前後兩個都要過。
 - 推到 `main` 就會自動部署，正在給別人試玩，所以不要推沒測過的東西。
+- 兩個模式的網址是 `/Soulslike/` 和 `/fps/`，由 `vite.config.ts` 在打包後複製出來；根目錄等於魂系，`?fps` 仍可用。三個網址同源，存檔共用，不要拿掉舊網址。
 - 網址參數：`?level=3` 選關、`?debug` 把 `game` 放到 window、`?cheat`、`?fps`，可以合用。
 
 ## Git

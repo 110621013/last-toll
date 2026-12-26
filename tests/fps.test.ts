@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadSettings, newSave, swapHeal } from '../src/core/save';
+import { loadSettings, modeOf, newSave, swapHeal } from '../src/core/save';
 import { ENEMIES } from '../src/actors/defs';
 import { crowd } from '../src/fps/crowd';
 import { Input } from '../src/core/input';
@@ -100,4 +100,8 @@ it('回復鍵改 E：只換舊預設，而且只換一次', () => {
   const s = { keys: { heal: ['KeyR'], guard: ['KeyE', 'Mouse3'] } } as unknown as Parameters<typeof swapHeal>[0];
   expect(swapHeal(s).keys).toEqual({ heal: ['KeyE'], guard: ['KeyR', 'Mouse3'] }); s.keys = { heal: ['KeyR'], guard: ['KeyE'] }; expect(swapHeal(s).keys!.heal).toEqual(['KeyR']);
   expect(swapHeal({ keys: { heal: ['KeyH'], guard: ['KeyE'] } } as never).keys!.heal).toEqual(['KeyH']);
+});
+it('從網址路徑判斷模式', () => {
+  for (const p of ['/last-toll/fps', '/last-toll/fps/', '/last-toll/FPS/index.html']) expect(modeOf(p)).toBe('fps');
+  expect(modeOf('/last-toll/Soulslike/')).toBe('soulslike'); for (const p of ['/last-toll/', '/last-toll/index.html', '/fps/last-toll/dist/index.html']) expect(modeOf(p)).toBe('');
 });

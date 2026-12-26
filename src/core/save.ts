@@ -29,8 +29,17 @@ export interface Settings { /** 已經把舊預設的回復鍵換成 E */ healE?
 /** 網址帶 ?cheat 就是作弊模式。用另一份存檔，第一次會從正常進度複製過去，之後互不影響 */
 const flag = (k: string) => typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((q) => q.toLowerCase() === k);
 export const CHEAT = flag('cheat');
-/** 網址帶 ?fps（大小寫都可以）就是第一人稱射擊模式，進度也另外存 */
-export const FPS = flag('fps');
+/** 目前所在的模式網址：/fps/、/Soulslike/，根目錄是空字串 */
+export const modeOf = (path: string) => /\/(fps|soulslike)(?:\/(?:index\.html)?)?$/i.exec(path)?.[1].toLowerCase() ?? '';
+const ROUTE = typeof location === 'undefined' ? '' : modeOf(location.pathname);
+/** 網址是 /fps/ 或帶 ?fps（大小寫都可以）就是第一人稱射擊模式，進度也另外存 */
+export const FPS = ROUTE === 'fps' || flag('fps');
+/** 切到另一個模式的網址。本機開檔案或開發伺服器沒有子目錄，用參數切換 */
+export const otherMode = () => {
+  const web = typeof location !== 'undefined' && location.hostname.endsWith('github.io');
+  if (!web && !ROUTE) return FPS ? '?' : '?fps';
+  return (ROUTE ? '../' : './') + (FPS ? 'Soulslike/' : 'fps/') + (CHEAT ? '?cheat' : '');
+};
 const MAIN = 'last-toll-save' + (FPS ? '-fps' : ''), KEY = MAIN + (CHEAT ? '-cheat' : ''), BACKUP = 'last-toll-save-backup', SET = 'last-toll-settings';
 export const newSave = (): SaveData => ({ level: 0, embers: 0, lv: 1, vig: 0, end: 0, str: 0, shards: 0, stones: 0, opened: [], taken: [], bosses: [], weapon: 'sword', runes: {}, ...(CHEAT ? { cheat: true } : {}) });
 const read = <T>(k: string): Partial<T> | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
