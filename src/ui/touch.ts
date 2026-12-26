@@ -17,7 +17,7 @@ export class Touch {
   on = false;
   private layer = document.createElement('div');
   private stick = document.createElement('div');
-  private heal!: HTMLElement;
+  private heal!: HTMLElement; private aim!: HTMLElement;
   private move = { id: -1, x: 0, y: 0 };
   private look = { id: -1, x: 0, y: 0, acc: 0 };
 
@@ -25,13 +25,15 @@ export class Touch {
     const L = this.layer, i = g.input;
     L.className = 'touch hide';
     this.stick.className = 'stick hide'; this.stick.innerHTML = '<i></i>'; L.append(this.stick);
-    const gun: Partial<Record<Action, string>> = { light: '射擊', heavy: '開鏡', guard: '換彈', lock: '倍率', roll: '衝刺' };
+    const gun: Partial<Record<Action, string>> = { light: '射擊', heavy: '開鏡', guard: '換彈', roll: '衝刺' };
     for (const [a, t0, d, r, b] of BUTTONS) {
-      if (a === 'slide' && !FPS) continue;
+      if (a === (FPS ? 'lock' : 'slide')) continue;
       const t = (FPS && gun[a]) || t0;
-      const e = document.createElement('div'); e.className = `tb ${a}`; e.textContent = t; e.style.cssText = `--d:${d};--r:${r};--b:${b}`;
-      if (a === 'heal') this.heal = e;
-      e.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); e.setPointerCapture(ev.pointerId); e.classList.add('dn'); i.press(a); });
+      let at = [0, 0]; const e = document.createElement('div'); e.className = `tb ${a}`; e.textContent = t; e.style.cssText = `--d:${d};--r:${r};--b:${b}`;
+      if (a === 'heal') this.heal = e; if (a === 'heavy') this.aim = e;
+      e.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); e.setPointerCapture(ev.pointerId); e.classList.add('dn'); i.press(a); at = [ev.clientX, ev.clientY]; });
+      // 射擊模式：按著射擊或衝刺的手指可以直接拖曳視角，單指就能壓槍
+      if (FPS && (a === 'light' || a === 'roll')) e.addEventListener('pointermove', (ev) => { if (!e.classList.contains('dn')) return; i.mx += (ev.clientX - at[0]) * 2.4; i.my += (ev.clientY - at[1]) * 1.8; at = [ev.clientX, ev.clientY]; });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(n, () => { e.classList.remove('dn'); i.release(a); });
       L.append(e);
     }
@@ -79,6 +81,6 @@ export class Touch {
     if (!show && this.move.id >= 0) this.stop();
     if (!show) this.look.id = -1;
     this.layer.classList.toggle('hide', !show);
-    if (show) { const t = `回復 ${this.g.player.flasks}`; if (this.heal.textContent !== t) this.heal.textContent = t; }
+    if (show) { const t = `回復 ${this.g.player.flasks}`; if (this.heal.textContent !== t) this.heal.textContent = t; const F = this.g.fps; if (F && this.aim.textContent !== F.aimText) this.aim.textContent = F.aimText; }
   }
 }

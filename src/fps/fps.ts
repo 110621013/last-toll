@@ -74,6 +74,7 @@ export class Fps {
   }
   /** 依存檔重新套用配件：數值、模型、瞄準線、槍口位置 */
   refit() {
+    this.aimStep = 0;
     const s = this.g.save; if (!ownsGun(s, this.id)) this.id = 'ak'; this.kit = loadout(s, this.id); this.mod = mods(s, this.id); this.zoom = clamp(this.zoom, this.mod.zoomMin, this.mod.zoom);
     for (const id of GUN_IDS) { const M = this.models[id], k = loadout(s, id), on = new Set(Object.values(k)); for (const [p, o] of Object.entries(M.parts)) o.visible = on.has(p as PartId); if (M.iron) M.iron.visible = !k.sight; const big = k.mag === 'mag60' ? M.grow[1] : k.mag === 'mag45' ? M.grow[0] : [1, 1]; M.magMesh.scale.set(big[0], big[1], big[2] ?? 1); M.muzzle.position.copy(M.tip); M.muzzle.position.z -= (k.muzzle && REACH[k.muzzle]) || 0; this.ammo[id] = Math.min(this.ammo[id], mods(s, id).mag); }
     const c = this.kit.laser === 'blue' ? 0x3a8cff : 0xff3020; this.dot.material.color.set(c);
@@ -91,6 +92,18 @@ export class Fps {
   /** 滾輪：用倍鏡開鏡時調倍率 */
   wheel(d: number) {
     if (this.g.input.held('heavy')) { if (this.scoped) this.setZoom(this.zoom - d * 0.5); return; }
+  }
+  /** 觸控的開鏡是切換：0 是腰射，之後每按一次換下一段倍率，最後回到腰射。沒裝倍鏡就只有開關兩段 */
+  private aimStep = 0; private ran = false;
+  private get steps() { const { zoomMin: a, zoom: b } = this.mod; return b > 1 ? [a, (a + b) / 2, b] : [1]; }
+  /** 手機按鈕上顯示的字 */
+  get aimText() { return this.aimStep ? (this.scoped ? `${+this.zoom.toFixed(1)}×` : '收鏡') : '開鏡'; }
+  /** 想開鏡：滑鼠是按住，觸控是切換 */
+  get aiming() { return this.g.touch.on ? this.aimStep > 0 : this.g.input.held('heavy'); }
+  private tapAim() {
+    const i = this.g.input, run = i.held('roll'); if (!this.g.touch.on || this.g.player.dead || (run && !this.ran)) this.aimStep = 0; this.ran = run;
+    if (!this.g.touch.on || !i.take('heavy')) return;
+    const s = this.steps; this.aimStep = (this.aimStep + 1) % (s.length + 1); if (this.aimStep) this.setZoom(s[this.aimStep - 1]);
   }
   private setZoom(z: number) { const v = clamp(z, this.mod.zoomMin, this.mod.zoom); if (v !== this.zoom) { this.zoom = v; this.g.audio.play('case', 1.4); } }
   /** 側鍵或 V：直接在最小與最大倍率間切換 */
@@ -113,11 +126,11 @@ export class Fps {
   private reload() { if (this.busy || this.ammo[this.id] >= this.mod.mag) return; this.reloadT = this.def.shell ? this.shellTime + 0.25 : (this.dry = this.ammo[this.id] <= 0) ? this.reloadTime : this.quickTime; if (this.def.shell) this.dry = this.ammo[this.id] <= 0; this.filled = false; this.stage = 0; }
 
   /** 想開槍或開鏡時不能衝刺，跑步會自動停下來 */
-  get shooting() { const i = this.g.input; return !this.busy && (i.held('light') || i.held('heavy')); }
+  get shooting() { const i = this.g.input; return !this.busy && (i.held('light') || this.aiming); }
   /** 每個物理步呼叫：開火節奏與後座 */
   step(dt: number) {
     const g = this.g, i = g.input, p = g.player, D = this.def; this.cd -= dt; this.since += dt; if (D.bolt && this.since < 1 && this.since >= 0.28 && this.since - dt < 0.28 && !this.busy) g.audio.play('bolt', 0.8); if (D.pump && this.since >= 0.26 && this.since - dt < 0.26 && !this.busy) g.audio.play('pump'); if (this.drawT > 0) this.drawT -= dt;
-    if (i.take('lock') && g.touch.on) this.flip(); if (i.take('guard')) this.reload();
+    this.tapAim(); i.take('lock'); if (i.take('guard')) this.reload();
     const able = p.state === 'move' && !p.sprinting && !p.dead;
     if (this.reloadT > 0 && !p.dead && D.shell) {
       // 逐顆裝：裝到一半重新按下射擊就停手，已經裝進去的照算
@@ -128,7 +141,7 @@ export class Fps {
       if (this.stage < (this.dry ? 3 : 2) && u >= at[this.stage][0]) { g.audio.play(at[this.stage][1]); this.stage++; }
       if (!this.filled && u >= 0.6) { this.filled = true; this.ammo[this.id] = this.full; }
     }
-    const aim = able && !this.busy && i.held('heavy'); this.ads += (+aim - this.ads) * damp(aim ? BARE.ads * this.mod.ads : 15, dt); i.take('heavy');
+    const aim = able && !this.busy && this.aiming; this.ads += (+aim - this.ads) * damp(aim ? BARE.ads * this.mod.ads : 15, dt); i.take('heavy');
     const want = (this.cutIn && this.cd <= 0) || (D.semi ? i.peek('light') : i.held('light') || i.peek('light')); if (this.cd <= 0) this.cutIn = false;
     if (able && !this.busy && want) {
       if (this.ammo[this.id] <= 0) this.reload();

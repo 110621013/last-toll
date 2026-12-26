@@ -110,7 +110,9 @@ export class Player {
         this.guardT = this.guarding ? (was ? this.guardT + dt : 0) : 99;
         // 衝刺中按下，或在空中按過（或按著）落地，都會滑鏟
         let land = false; if (!this.grounded) { this.aloft = true; if (i.take('slide')) this.airSlide = true; } else if (this.aloft) { land = (this.airSlide || i.held('slide')) && Math.hypot(this.vel.x, this.vel.z) > 1.5 && this.stamina > 0 && this.soaked <= 0; this.aloft = this.airSlide = false; }
-        if (g.fps && (land || (this.sprinting && this.slideRest <= 0 && i.take('slide')))) { this.slideT = SLIDE.time; if (w.lengthSq()) this.slideDir.copy(w); else this.slideDir.set(this.vel.x, 0, this.vel.z).normalize(); this.spend(SLIDE.cost); g.audio.play('roll'); g.fx.burst(this.pos, 16, 0x9a8c70, 2.4, 0.14, 0.6); }
+        // 手機的衝刺和滑鏟都在右手拇指，沒辦法同時按，所以移動中就能滑
+        const dash = g.touch.on && this.grounded && this.slideT <= 0 && this.stamina > 0 && this.soaked <= 0 && Math.hypot(this.vel.x, this.vel.z) > 1.5;
+        if (g.fps && (land || ((this.sprinting || dash) && this.slideRest <= 0 && i.take('slide')))) { this.slideT = SLIDE.time; if (w.lengthSq()) this.slideDir.copy(w); else this.slideDir.set(this.vel.x, 0, this.vel.z).normalize(); this.spend(SLIDE.cost); g.audio.play('roll'); g.fx.burst(this.pos, 16, 0x9a8c70, 2.4, 0.14, 0.6); }
         if (this.slideT > 0 && !this.grounded) this.slideT = 0;
         this.sprinting = !this.winded && this.slideT <= 0 && i.held('roll') && (g.fps ? this.soaked <= 0 && !g.fps.shooting : this.rolled) && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
         if (!i.held('roll')) this.rolled = false;

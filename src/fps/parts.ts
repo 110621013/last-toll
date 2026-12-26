@@ -17,7 +17,7 @@ type Part = { slot: Slot; name: string; text: string; rune: RuneId; m: Partial<M
 export const PARTS: Record<PartId, Part> = {
   reddot: { slot: 'sight', name: '紅點鏡', text: '開鏡快很多', rune: 'r-keen', m: { ads: 1.75 } },
   holo: { slot: 'sight', name: '全息瞄準鏡', text: '開鏡較快，開鏡時走得更快', rune: 'r-iron', m: { ads: 1.45, aimPace: 0.45 } },
-  scope: { slot: 'sight', name: '1–4 倍鏡', text: '開鏡時滾輪調整倍率，開鏡稍慢', rune: 'r-flow', m: { ads: 0.9, zoom: 4 } },
+  scope: { slot: 'sight', name: '1–4 倍鏡', text: '開鏡時滾輪調整倍率，手機連按開鏡切換，開鏡稍慢', rune: 'r-flow', m: { ads: 0.9, zoom: 4 } },
   vertical: { slot: 'grip', name: '垂直握把', text: '垂直後座 −28%', rune: 'r-tide', m: { up: 0.72 } },
   triangle: { slot: 'grip', name: '三角握把', text: '水平後座 −40%，開鏡略快', rune: 'r-wall', m: { side: 0.6, ads: 1.1 } },
   silencer: { slot: 'muzzle', name: '消音器', text: '槍聲只傳 7 公尺，小怪更晚發現你', rune: 'r-lung', m: { noise: 7, sight: 1, flash: 0.1, quiet: true, up: 0.95 } },
