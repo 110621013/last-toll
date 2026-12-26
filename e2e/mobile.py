@@ -5,7 +5,7 @@ OV="""()=>{const v=[...document.querySelectorAll('.tb,.prompt,.ammo,.bars,.ember
 with sync_playwright() as p:
     b=p.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--allow-file-access-from-files"])
     for mode in ['','&fps']:
-     for (w,h) in [(844,390),(844,340),(667,331),(740,300),(915,412),(640,300)]:
+     for (w,h) in [(844,390),(844,340),(667,331),(740,300),(915,412),(640,300),(773,249),(640,250)]:
         c=b.new_context(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,device_scale_factor=2); pg=c.new_page(); pg.on('pageerror',lambda e:print('ERR',e))
         pg.goto(URL+'?debug'+mode); pg.evaluate(SETUP); pg.tap('[data-a=new]')
         r=pg.evaluate("""()=>{const g=game,P=g.player,lv=1;g.save.level=lv;g.load(lv);g.mode='play';g.enemies.forEach(e=>e.dispose());g.enemies=[];g.boss=undefined;g.traps.dispose();const it=g.world.b.items.find(i=>i.kind==='embers'&&g.world.grid.walkable(i.x,i.z,i.x,i.z+3))||g.world.b.items[0];P.spawnAt(it.x,it.z+1.4,Math.PI);g.cam.yaw=Math.PI;g.cam.pitch=.45;adv(1.2);g.touch.update&&g.touch.update();g.ui.toast('握把「垂直握把」：後座力下降，開鏡稍慢。按 Tab 更換');g.ui.toast('拾取餘燼 +120');g.ui.lines(['第一個守鐘人把名字拿回去了，鐘不再需要別人的。天亮了。'],9);const fd=document.querySelector('.feed');if(fd)for(let k=0;k<3;k++){const d=document.createElement('div');d.textContent='持矛衛兵 爆頭';fd.append(d)};document.querySelectorAll('.banner').forEach(e=>e.remove());g.render();return [g.settings.quality,it.kind,g.world.items.get(it.id).visible]}""")

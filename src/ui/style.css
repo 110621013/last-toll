@@ -162,3 +162,18 @@ body[data-art=sketch] .ammo { background: rgba(10,10,14,.55); padding: 6px 12px;
 .is-touch .toast { top: 10px; right: auto; left: 50%; translate: -50% 0; width: max-content; max-width: 36vw; justify-items: center; font-size: 13px; } .is-touch .toast div { padding: 6px 12px; }
 .is-touch .feed { right: auto; left: calc(16px + env(safe-area-inset-left)); top: 66px; justify-items: start; }
 .is-touch .boss { top: 8px; width: min(46vw, calc(100vw - 424px - env(safe-area-inset-left) - env(safe-area-inset-right))); } .is-touch .boss:not(.hide) ~ .toast { top: 70px; }
+/* 瀏覽器的網址列和工具列會吃掉高度，橫放手機常只剩 250px：標題改成左右兩欄，放不下還能捲。vh 會把被遮住的部分也算進去，所以面板用 % */
+.title { overflow: auto; } .card { max-height: 92%; }
+@media (max-height: 460px) {
+  .title { padding: 12px 5vw; padding-left: max(5vw, env(safe-area-inset-left)); row-gap: 8px; }
+  .title > div:first-child { display: grid; grid-template: auto auto / auto 1fr; column-gap: 5vw; align-content: center; }
+  .title h1 { font-size: clamp(44px, 20vh, 72px); align-self: end; } .title .en { font-size: 14px; margin-top: 8px; max-width: 11em; line-height: 1.6; align-self: start; }
+  .title .menu { grid-area: 1 / 2 / 3 / 3; grid-template-columns: repeat(2, minmax(0, 210px)); justify-content: end; align-content: center; gap: 8px; margin: 0; }
+  .title .menu button { min-width: 0; width: 100%; font-size: 15px; padding: 9px 14px; } .is-touch .title .tip { font-size: 12px; line-height: 1.5; }
+}
+/* 進不了全螢幕、只剩 250px 左右時：提示只留最新一則，字幕和互動鈕縮小 */
+@media (max-height: 295px) {
+  .tb { --u: .78px; }
+  .is-touch .toast div:not(:last-child) { display: none; }
+  .is-touch .prompt { bottom: 12px; padding: 9px 24px; font-size: 15px; } .is-touch .sub, .is-touch .boss:not(.hide) ~ .sub { bottom: 58px; font-size: 13px; line-height: 1.4; }
+}

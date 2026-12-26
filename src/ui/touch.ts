@@ -65,6 +65,8 @@ export class Touch {
     L.addEventListener('pointerup', end); L.addEventListener('pointercancel', end);
 
     addEventListener('pointerdown', (e) => this.enable(e.pointerType !== 'mouse'), true);
+    // 在標題或暫停時點任何地方就進全螢幕，收掉網址列和工具列（瀏覽器規定要有點擊才能進）
+    addEventListener('click', () => { if (g.mode === 'title' || g.mode === 'pause') this.fullscreen(); }, true);
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.on && g.mode === 'play') g.pause(); });
     if (isTouch()) this.enable(true);
   }
@@ -73,11 +75,13 @@ export class Touch {
   private enable(on: boolean) { if (on === this.on) return; this.on = on; this.g.noLock = this.g.input.noMouse = on; document.body.classList.toggle('is-touch', on); if (!on) this.stop(); }
   mount(root: HTMLElement) { root.prepend(this.layer); }
 
+  /** 標題畫面的全螢幕說明。iPhone 的瀏覽器都不支援，提了也沒用 */
+  static get tip() { return document.fullscreenElement || /iPhone|iPod/.test(navigator.userAgent) ? '' : document.fullscreenEnabled ? '點一下畫面進入全螢幕。' : '這個 App 內建的瀏覽器不能全螢幕，改用 Chrome 開啟畫面會大很多。'; }
   /** 手機進入全螢幕並轉橫向。iPhone 不支援就維持原樣 */
   fullscreen() {
     if (!this.on || document.fullscreenElement) return;
     const o = screen.orientation as unknown as { lock?: (k: string) => Promise<void> };
-    document.documentElement.requestFullscreen?.().then(() => o.lock?.('landscape')).catch(() => { /* 不支援 */ });
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => o.lock?.('landscape')).catch(() => { /* 不支援 */ });
   }
   update() {
     const show = this.on && this.g.mode === 'play';

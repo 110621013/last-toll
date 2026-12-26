@@ -10,6 +10,7 @@ import { ENEMIES } from '../actors/defs';
 import { LEVELS } from '../levels';
 import type { EnemyType } from '../levels/builder';
 import { BOSSES, type Game } from '../game';
+import { Touch } from './touch';
 import { RUNES, RUNE_IDS, SPECIAL, WEAPONS, WEAPON_IDS, equipped, inscribed, ownsRune, ownsWeapon, reachedLevel, runeSlots } from '../weapons';
 
 const NAMES: Record<string, string> = { Mouse0: '左鍵', Mouse1: '中鍵', Mouse2: '右鍵', Mouse3: '側鍵（後）', Mouse4: '側鍵（前）', Space: '空白鍵', ShiftLeft: '左 Shift', ShiftRight: '右 Shift', ControlLeft: '左 Ctrl', ControlRight: '右 Ctrl', AltLeft: '左 Alt', AltRight: '右 Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
@@ -106,7 +107,7 @@ export class UI {
   private on(n: HTMLElement, id: string, f: () => void) { n.querySelector(`[data-a="${id}"]`)?.addEventListener('click', () => { this.g.audio.play('ui'); f(); }); }
 
   title(hasSave: boolean) {
-    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll${this.g.fps ? '　射擊模式（使用獨立存檔）' : ''}${CHEAT ? '　作弊模式（使用獨立存檔）' : ''}</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}${hasSave && reachedLevel(this.g.save) ? '<button data-a="map">選擇關卡</button>' : ''}${hasSave && unlocked(this.g.save) ? '<button data-a="cyc">多周目與強度</button>' : ''}<button data-a="new">新的旅程</button>${this.g.fps ? `<button data-a="gun">槍：${this.g.fps.def.name}</button>` : ''}<button data-a="mode">切換到${this.g.fps ? '魂系' : '射擊'}模式</button><button data-a="set">設定</button></div></div><div class="tip">左半邊拖曳移動，右半邊拖曳視角。${this.g.fps ? '按一下開鏡、再按換倍率，按完一輪收鏡。按著射擊拖曳可壓槍，移動中按滑鏟' : '按住翻滾可衝刺，鎖定後左右滑動換目標'}。</div><div class="keys">${this.keyHelp()}</div>`);
+    const n = el('title', `<div style="align-self:center"><h1>殘鐘</h1><div class="en">Last Toll${this.g.fps ? '　射擊模式（使用獨立存檔）' : ''}${CHEAT ? '　作弊模式（使用獨立存檔）' : ''}</div><div class="menu">${hasSave ? '<button data-a="cont">繼續</button>' : ''}${hasSave && reachedLevel(this.g.save) ? '<button data-a="map">選擇關卡</button>' : ''}${hasSave && unlocked(this.g.save) ? '<button data-a="cyc">多周目與強度</button>' : ''}<button data-a="new">新的旅程</button>${this.g.fps ? `<button data-a="gun">槍：${this.g.fps.def.name}</button>` : ''}<button data-a="mode">切換到${this.g.fps ? '魂系' : '射擊'}模式</button><button data-a="set">設定</button></div></div><div class="tip">${Touch.tip}左半邊拖曳移動，右半邊拖曳視角。${this.g.fps ? '按一下開鏡、再按換倍率，按完一輪收鏡。按著射擊拖曳可壓槍，移動中按滑鏟' : '按住翻滾可衝刺，鎖定後左右滑動換目標'}。</div><div class="keys">${this.keyHelp()}</div>`);
     this.on(n, 'cont', () => this.g.begin(false)); this.on(n, 'map', () => this.map(() => this.title(hasSave))); this.on(n, 'cyc', () => this.cycles(() => this.title(hasSave))); this.on(n, 'new', () => { if (!hasSave || n.querySelector('[data-a=new]')!.textContent === '確定覆蓋存檔？') this.g.begin(true); else n.querySelector('[data-a=new]')!.textContent = '確定覆蓋存檔？'; }); this.on(n, 'mode', () => location.assign(otherMode())); this.on(n, 'set', () => this.settings(() => this.title(hasSave))); this.on(n, 'gun', () => { this.g.fps!.next(); n.querySelector('[data-a=gun]')!.textContent = `槍：${this.g.fps!.def.name}`; });
     this.open(n);
   }
