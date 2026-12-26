@@ -18,7 +18,7 @@ export class CameraRig {
     if (L) {
       const d = Math.hypot(L.pos.x - p.pos.x, L.pos.z - p.pos.z);
       if (d > 0.8) this.yaw += angDiff(this.yaw, Math.atan2(L.pos.x - p.pos.x, L.pos.z - p.pos.z)) * damp(7, dt);
-      const want = clamp(0.27 - (L.pos.y - p.pos.y) * 0.07 - (L.rig.height - 1.8) * 0.03, -0.25, 0.65);
+      const want = clamp((L.isBoss ? 0.36 : 0.27) - (L.pos.y - p.pos.y) * 0.07 - (L.rig.height - 1.8) * 0.03, -0.25, 0.65);
       this.pitch += (want - this.pitch) * damp(4, dt); this.pitch = clamp(this.pitch + i.my * s * 0.3, -0.5, 1.1);
     } else {
       this.yaw -= i.mx * s; this.pitch = clamp(this.pitch + i.my * s, -0.75, 1.25);
@@ -28,9 +28,9 @@ export class CameraRig {
       if (k) this.pitch += (0.18 - this.pitch) * damp(2.5, dt);
     }
     i.mx = i.my = 0;
-    const boss = g.boss?.awake ? 1.7 : 0, want = 4.5 + boss, look = p.pos.clone(); look.y += 1.55 + boss * 0.12;
+    const boss = g.boss?.awake ? 1.3 : 0, want = 4.5 + boss, look = p.pos.clone(); look.y += 1.55 + boss * 0.12;
     // 鎖定時鏡頭往右肩偏，主角才不會擋住對手
-    this.off += ((L ? 0.75 : 0.25) - this.off) * damp(4, dt); look.x -= Math.cos(this.yaw) * this.off; look.z += Math.sin(this.yaw) * this.off;
+    this.off += ((L ? (L.isBoss ? 1.25 : 0.75) : 0.25) - this.off) * damp(4, dt); look.x -= Math.cos(this.yaw) * this.off; look.z += Math.sin(this.yaw) * this.off;
     this.focus.x += (look.x - this.focus.x) * damp(16, dt); this.focus.z += (look.z - this.focus.z) * damp(16, dt); this.focus.y += (look.y - this.focus.y) * damp(9, dt);
     const cp = Math.cos(this.pitch), dir = new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
     let max = want; const grid = g.world.grid;

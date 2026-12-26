@@ -165,7 +165,8 @@ export class Game {
   private updateFlow() { const p = this.player.pos, c = this.world.grid.idx(Math.floor(p.x / CELL), Math.floor(p.z / CELL)); if (c !== this.flowCell && this.player.grounded) { this.flowCell = c; this.world.grid.flow(p.x, p.z, 'enemy', this.flow); } }
   private checkBoss() {
     const b = this.boss; if (!b?.alive || this.bossFight || this.player.dead) return;
-    if (this.world.inArena(this.player.pos.x, this.player.pos.z, 0.6)) { this.bossFight = true; this.world.lockArena(true); b.wake(); this.audio.boss(true); this.audio.play('roar'); this.ui.subtitle(b.def.boss!.line, 4); this.lock = b; }
+    if (this.world.inArena(this.player.pos.x, this.player.pos.z, 0.6)) { this.bossFight = true; this.world.lockArena(true); b.wake(); this.audio.boss(true); this.audio.play('roar'); this.ui.subtitle(b.def.boss!.line, 4); this.lock = b;
+      if (!this.save.level) { this.ui.toast('金光：可以格擋'); this.ui.toast('藍光：跳起來'); this.ui.toast('紅光：擋不住，翻滾避開'); } }
   }
 
   // ───── 每幀 ─────

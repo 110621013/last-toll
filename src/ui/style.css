@@ -28,6 +28,9 @@ kbd { font: 600 13px/1 system-ui, sans-serif; border: 1px solid var(--dim); bord
 .lock { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: radial-gradient(#fff 25%, rgba(255,255,255,.25) 45%, transparent 70%); }
 .foe { position: absolute; width: 92px; margin: 0 -46px; } .foe .bar { height: 6px; } .foe .po { height: 4px; margin-top: 2px; }
 .crit { position: absolute; margin: -16px; width: 32px; height: 32px; border: 2px solid #ff7a3c; transform: rotate(45deg); box-shadow: 0 0 16px #ff7a3c; animation: pulse .5s infinite alternate; }
+/* 投影座標已在 translate，字置中用負 margin */
+.peril { position: absolute; width: 60px; height: 60px; margin: -30px; display: grid; place-items: center; font-size: 44px; font-weight: 700; -webkit-text-stroke: 1px rgba(0,0,0,.65); text-shadow: 0 0 14px currentColor, 0 2px 4px #000; }
+.peril[data-k=jump] { color: #6ad4ff; } .peril[data-k=dodge] { color: #ff4a36; }
 @keyframes pulse { to { scale: .72; } }
 
 .prompt { position: absolute; left: 50%; bottom: 158px; transform: translateX(-50%); padding: 9px 20px; background: linear-gradient(90deg, transparent, rgba(8,8,10,.78) 15% 85%, transparent); display: flex; gap: 11px; align-items: center; font-size: 17px; white-space: nowrap; }

@@ -32,6 +32,13 @@ export interface EnemyDef {
   hyper?: boolean; boss?: { title: string; line: string; phase2: string };
   attacks: Record<string, EnemyAttack>;
 }
+/** 玩家該怎麼應對。guard 金：可格擋；jump 藍：跳；dodge 紅：擋不住，要翻滾或離開 */
+export type Tell = 'guard' | 'jump' | 'dodge';
+export const TELL_COLOR: Record<Tell, number> = { guard: 0xffc860, jump: 0x4cc8ff, dodge: 0xff3a28 };
+export const tellOf = (a: EnemyAttack): Tell => (a.unblockable || a.zones ? 'dodge' : a.low || (a.wave && !a.range) ? 'jump' : 'guard');
+/** 閃光到出手固定間隔這麼久（秒），所有敵人都一樣，看到閃光就能照同一個節奏反應 */
+export const CUE = 0.34;
+
 const A = (a: Partial<EnemyAttack> & Pick<EnemyAttack, 'swing' | 'wind' | 'dmg'>): EnemyAttack =>
   ({ active: 0.16, recover: 0.7, range: 2.2, arc: 1.9, posture: 18, stamina: 18, lunge: 0.8, min: 0, max: 3, weight: 1, ...a });
 
@@ -83,12 +90,12 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     boss: { title: '掘墓者 歐恩', line: '「躺好……拜託你們，躺好……」', phase2: '「我已經……埋過你們了啊！」' },
     look: { scale: 1.62, bulk: 1.3, skin: 0x86806c, cloth: 0x3b3a30, armor: 0x5e5a50, trim: 0x7a6038, helm: 'hood', weapon: 'shovel', cape: 0x2e3028, eye: 0xffb050 },
     attacks: {
-      swing: A({ swing: 'slashR', wind: 0.72, active: 0.2, recover: 0.75, dmg: 26, posture: 30, stamina: 30, range: 4.1, arc: 2.7, max: 4.6, lunge: 1.4, next: ['swing2', 0.7] }),
-      swing2: A({ swing: 'slashL', wind: 0.5, active: 0.2, recover: 0.8, dmg: 26, posture: 30, stamina: 30, range: 4.1, arc: 2.7, lunge: 1.4, weight: 0, next: ['smash', 0.45] }),
-      smash: A({ swing: 'slam', wind: 1.05, active: 0.14, recover: 1.25, dmg: 40, posture: 48, stamina: 48, range: 4.1, arc: 1.1, lunge: 1.4, max: 5, wave: { max: 5.5, speed: 11, dmg: 16 } }),
-      reap: A({ swing: 'sweep', wind: 0.85, active: 0.24, recover: 0.95, dmg: 28, posture: 34, stamina: 36, range: 4.3, arc: 3.4, low: true, max: 4.6, weight: 0.9 }),
-      leap: A({ swing: 'slam', wind: 0.8, active: 0.42, recover: 1.2, dmg: 36, posture: 44, stamina: 44, range: 3.4, arc: 6.3, leap: true, min: 5.5, max: 20, weight: 1.6, wave: { max: 7, speed: 11, dmg: 18 } }),
-      graves: A({ swing: 'cast', wind: 0.9, active: 0.12, recover: 1.1, dmg: 0, range: 0, lunge: 0, min: 3, max: 25, phase: 2, weight: 1.3, zones: { n: 5, r: 1.9, delay: 0.95, dmg: 26 } }),
+      swing: A({ swing: 'slashR', wind: 0.95, active: 0.2, recover: 0.75, dmg: 26, posture: 30, stamina: 30, range: 4.1, arc: 2.7, max: 4.6, lunge: 1.4, next: ['swing2', 0.7] }),
+      swing2: A({ swing: 'slashL', wind: 0.7, active: 0.2, recover: 0.8, dmg: 26, posture: 30, stamina: 30, range: 4.1, arc: 2.7, lunge: 1.4, weight: 0, next: ['smash', 0.45] }),
+      smash: A({ swing: 'slam', wind: 1.25, active: 0.14, recover: 1.25, dmg: 40, posture: 48, stamina: 48, range: 4.1, arc: 1.1, lunge: 1.4, max: 5, wave: { max: 5.5, speed: 11, dmg: 16 } }),
+      reap: A({ swing: 'sweep', wind: 1.05, active: 0.24, recover: 0.95, dmg: 28, posture: 34, stamina: 36, range: 4.3, arc: 3.4, low: true, max: 4.6, weight: 0.9 }),
+      leap: A({ swing: 'leap', wind: 1.05, active: 0.42, recover: 1.2, dmg: 36, posture: 44, stamina: 44, range: 3.4, arc: 6.3, leap: true, unblockable: true, min: 5.5, max: 20, weight: 1.6, wave: { max: 7, speed: 11, dmg: 18 } }),
+      graves: A({ swing: 'plant', wind: 1.1, active: 0.12, recover: 1.1, dmg: 0, range: 0, lunge: 0, min: 3, max: 25, phase: 2, weight: 1.3, zones: { n: 5, r: 1.9, delay: 0.95, dmg: 26 } }),
     },
   },
   severin: {
@@ -96,15 +103,15 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     boss: { title: '無旗騎士 賽維爾', line: '「旗已經折了。你還要我讓開嗎？」', phase2: '「那就讓這把火，替我們撤退。」' },
     look: { scale: 1.32, bulk: 1.12, skin: 0x9a8872, cloth: 0x54241c, armor: 0x9aa0a8, trim: 0xc09a48, helm: 'horned', weapon: 'knight', shield: 'kite', cape: 0x7a261c, plate: true, eye: 0xff9a50 },
     attacks: {
-      c1: A({ swing: 'slashR', wind: 0.46, active: 0.15, recover: 0.55, dmg: 24, posture: 24, stamina: 24, range: 3.1, arc: 2.3, max: 3.8, lunge: 1.3, weight: 1.6, next: ['c2', 0.85] }),
-      c2: A({ swing: 'slashL', wind: 0.3, active: 0.15, recover: 0.55, dmg: 24, posture: 24, stamina: 24, range: 3.1, arc: 2.3, lunge: 1.3, weight: 0, next: ['c3', 0.7] }),
-      c3: A({ swing: 'overhead', wind: 0.62, active: 0.14, recover: 0.95, dmg: 34, posture: 38, stamina: 38, range: 3.2, arc: 1.2, lunge: 1.7, weight: 0 }),
-      dash: A({ swing: 'thrust', wind: 0.66, active: 0.2, recover: 0.85, dmg: 32, posture: 34, stamina: 34, range: 3.2, arc: 0.7, lunge: 5.5, min: 4, max: 9, weight: 1.6 }),
-      bash: A({ swing: 'bash', wind: 0.4, active: 0.14, recover: 0.5, dmg: 12, posture: 46, stamina: 42, range: 2.5, arc: 1.6, lunge: 1.4, max: 2.8, next: ['c1', 0.6] }),
-      low: A({ swing: 'sweep', wind: 0.7, active: 0.2, recover: 0.8, dmg: 26, posture: 28, stamina: 30, range: 3.3, arc: 3.2, low: true, max: 3.6 }),
-      flame: A({ swing: 'slashL', wind: 0.62, active: 0.14, recover: 0.7, dmg: 26, posture: 22, stamina: 26, range: 2.8, arc: 2, lunge: 0.4, min: 3.5, max: 18, phase: 2, weight: 1.7, shot: { kind: 'blade', speed: 13 }, next: ['flame2', 0.7] }),
-      flame2: A({ swing: 'slashR', wind: 0.42, active: 0.14, recover: 0.9, dmg: 26, posture: 22, stamina: 26, range: 2.8, arc: 2, lunge: 0.4, weight: 0, shot: { kind: 'blade', speed: 13, n: 3, spread: 0.4 } }),
-      whirl: A({ swing: 'spin', wind: 0.75, active: 0.45, recover: 1.0, dmg: 30, posture: 34, stamina: 36, range: 3.4, arc: 6.3, lunge: 2.6, max: 4.4, phase: 2, weight: 1.1 }),
+      c1: A({ swing: 'slashR', wind: 0.75, active: 0.15, recover: 0.55, dmg: 24, posture: 24, stamina: 24, range: 3.1, arc: 2.3, max: 3.8, lunge: 1.3, weight: 1.6, next: ['c2', 0.85] }),
+      c2: A({ swing: 'slashL', wind: 0.55, active: 0.15, recover: 0.55, dmg: 24, posture: 24, stamina: 24, range: 3.1, arc: 2.3, lunge: 1.3, weight: 0, next: ['c3', 0.7] }),
+      c3: A({ swing: 'overhead', wind: 0.85, active: 0.14, recover: 0.95, dmg: 34, posture: 38, stamina: 38, range: 3.2, arc: 1.2, lunge: 1.7, weight: 0 }),
+      dash: A({ swing: 'thrust', wind: 0.95, active: 0.2, recover: 0.85, dmg: 32, posture: 34, stamina: 34, range: 3.2, arc: 0.7, lunge: 5.5, min: 4, max: 9, weight: 1.6 }),
+      bash: A({ swing: 'bash', wind: 0.7, active: 0.14, recover: 0.5, dmg: 12, posture: 46, stamina: 42, range: 2.5, arc: 1.6, lunge: 1.4, max: 2.8, next: ['c1', 0.6] }),
+      low: A({ swing: 'sweep', wind: 0.95, active: 0.2, recover: 0.8, dmg: 26, posture: 28, stamina: 30, range: 3.3, arc: 3.2, low: true, max: 3.6 }),
+      flame: A({ swing: 'salute', wind: 1.05, active: 0.14, recover: 0.7, dmg: 26, posture: 22, stamina: 26, range: 2.8, arc: 2, lunge: 0.4, min: 3.5, max: 18, phase: 2, weight: 1.7, shot: { kind: 'blade', speed: 13 }, next: ['flame2', 0.7] }),
+      flame2: A({ swing: 'slashR', wind: 0.7, active: 0.14, recover: 0.9, dmg: 26, posture: 22, stamina: 26, range: 2.8, arc: 2, lunge: 0.4, weight: 0, shot: { kind: 'blade', speed: 13, n: 3, spread: 0.4 } }),
+      whirl: A({ swing: 'spin', wind: 1.15, active: 0.28, recover: 1.0, dmg: 30, posture: 34, stamina: 36, range: 3.4, arc: 6.3, lunge: 2.6, unblockable: true, max: 4.4, phase: 2, weight: 1.1 }),
     },
   },
   elaine: {
@@ -112,14 +119,14 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     boss: { title: '敲鐘者 伊蓮', line: '「……你是誰？算了。別碰那條繩子。」', phase2: '「我想起來了。你怕黑，所以我總是多敲一聲。」' },
     look: { scale: 1.42, bulk: 1.0, skin: 0xb8b2b0, cloth: 0x39415e, armor: 0xb89a5a, trim: 0xd8d4cc, helm: 'veil', weapon: 'bell', robe: true, cape: 0x4a5478, eye: 0xa8d4ff },
     attacks: {
-      arc: A({ swing: 'slashR', wind: 0.66, active: 0.2, recover: 0.6, dmg: 28, posture: 30, stamina: 32, range: 3.8, arc: 2.6, max: 4.4, lunge: 1.4, weight: 1.4, next: ['arc2', 0.8] }),
-      arc2: A({ swing: 'slashL', wind: 0.44, active: 0.2, recover: 0.7, dmg: 28, posture: 30, stamina: 32, range: 3.8, arc: 2.6, lunge: 1.4, weight: 0, next: ['late', 0.5] }),
-      late: A({ swing: 'overhead', wind: 1.2, active: 0.13, recover: 1.0, dmg: 42, posture: 50, stamina: 48, range: 3.9, arc: 1.1, lunge: 2.0, max: 5.5, weight: 0.8 }),
-      toll: A({ swing: 'slam', wind: 1.0, active: 0.14, recover: 1.3, dmg: 34, posture: 40, stamina: 42, range: 3.2, arc: 6.3, lunge: 0, max: 12, weight: 1.1, wave: { max: 14, speed: 10, dmg: 24, count: 1 } }),
-      stars: A({ swing: 'cast', wind: 0.8, active: 0.12, recover: 0.9, dmg: 17, posture: 14, stamina: 16, range: 0, lunge: 0, min: 5, max: 26, weight: 1.4, shot: { kind: 'orb', speed: 8.5, homing: 1.7, n: 3, spread: 0.7 } }),
-      blink: A({ swing: 'spin', wind: 0.6, active: 0.42, recover: 0.85, dmg: 30, posture: 32, stamina: 34, range: 3.7, arc: 6.3, lunge: 1.6, min: 5, max: 26, weight: 1.3, blink: true }),
-      tolls: A({ swing: 'slam', wind: 1.15, active: 0.14, recover: 2.5, dmg: 36, posture: 40, stamina: 42, range: 3.2, arc: 6.3, lunge: 0, max: 18, phase: 2, weight: 1.3, wave: { max: 15, speed: 10.5, dmg: 24, count: 3 } }),
-      sigils: A({ swing: 'cast', wind: 0.7, active: 0.12, recover: 0.9, dmg: 0, range: 0, lunge: 0, min: 4, max: 26, phase: 2, weight: 1.2, zones: { n: 6, r: 2.0, delay: 1.0, dmg: 28 } }),
+      arc: A({ swing: 'slashR', wind: 0.9, active: 0.2, recover: 0.6, dmg: 28, posture: 30, stamina: 32, range: 3.8, arc: 2.6, max: 4.4, lunge: 1.4, weight: 1.4, next: ['arc2', 0.8] }),
+      arc2: A({ swing: 'slashL', wind: 0.65, active: 0.2, recover: 0.7, dmg: 28, posture: 30, stamina: 32, range: 3.8, arc: 2.6, lunge: 1.4, weight: 0, next: ['late', 0.5] }),
+      late: A({ swing: 'overhead', wind: 1.55, active: 0.13, recover: 1.0, dmg: 42, posture: 50, stamina: 48, range: 3.9, arc: 1.1, lunge: 2.0, unblockable: true, max: 5.5, weight: 0.8 }),
+      toll: A({ swing: 'slam', wind: 1.25, active: 0.14, recover: 1.3, dmg: 34, posture: 40, stamina: 42, range: 0, arc: 6.3, lunge: 0, max: 12, weight: 1.1, wave: { max: 14, speed: 10, dmg: 24, count: 1 } }),
+      stars: A({ swing: 'stars', wind: 1.1, active: 0.12, recover: 0.9, dmg: 17, posture: 14, stamina: 16, range: 0, lunge: 0, min: 5, max: 26, weight: 1.4, shot: { kind: 'orb', speed: 8.5, homing: 1.7, n: 3, spread: 0.7 } }),
+      blink: A({ swing: 'spin', wind: 0.95, active: 0.42, recover: 0.85, dmg: 30, posture: 32, stamina: 34, range: 3.7, arc: 6.3, lunge: 1.6, min: 5, max: 26, weight: 1.3, blink: true }),
+      tolls: A({ swing: 'raise', wind: 1.45, active: 0.14, recover: 3.0, dmg: 36, posture: 40, stamina: 42, range: 0, arc: 6.3, lunge: 0, max: 18, phase: 2, weight: 1.3, wave: { max: 15, speed: 10.5, dmg: 24, count: 3 } }),
+      sigils: A({ swing: 'kneel', wind: 1.05, active: 0.12, recover: 0.9, dmg: 0, range: 0, lunge: 0, min: 4, max: 26, phase: 2, weight: 1.2, zones: { n: 6, r: 2.0, delay: 1.0, dmg: 28 } }),
     },
   },
 };

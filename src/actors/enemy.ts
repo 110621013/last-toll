@@ -4,7 +4,8 @@ import { angDiff, clamp, damp, rand, turn } from '../core/math';
 import type { Game } from '../game';
 import type { Spawn } from '../levels/builder';
 import { CELL } from '../world/grid';
-import { ENEMIES, type EnemyAttack, type EnemyDef } from './defs';
+import { GroundTell } from '../hazards';
+import { CUE, ENEMIES, TELL_COLOR, tellOf, type Tell, type EnemyAttack, type EnemyDef } from './defs';
 import { GUARD, POSES } from './poses';
 import { Rig } from './rig';
 
@@ -40,7 +41,11 @@ export class Enemy {
   /** 鎖定點與血條位置 */
   center(out: THREE.Vector3, k = 0.62) { return out.set(this.pos.x, this.pos.y + this.rig.height * k, this.pos.z); }
 
-  private set(s: EnemyState) { this.state = s; this.t = 0; this.guarding = false; }
+  /** 正在預備的近身招類型，給介面顯示用。震波與法陣由 Hazards 在該反應時提示 */
+  get warning(): Tell | null { return this.state === 'attack' && this.atk && this.t < this.windTime && this.t > this.windTime * 0.3 && this.atk.range > 0 ? tellOf(this.atk) : null; }
+  private windTime = 0; private cued = false; private tells: { g: GroundTell; off: number; at?: THREE.Vector3 }[] = [];
+  private clearTells() { this.tells.forEach((t) => t.g.dispose()); this.tells = []; this.rig.tell = 0; this.rig.shiver = 0; }
+  private set(s: EnemyState) { this.clearTells(); this.state = s; this.t = 0; this.guarding = false; }
   private distP() { return Math.hypot(this.g.player.pos.x - this.pos.x, this.g.player.pos.z - this.pos.z); }
   private angP() { return Math.atan2(this.g.player.pos.x - this.pos.x, this.g.player.pos.z - this.pos.z); }
 
@@ -168,7 +173,7 @@ export class Enemy {
   begin(name: string) {
     this.set('attack'); this.atkName = name; this.atk = this.def.attacks[name];
     this.hitDone = this.fired = false; this.waves = 0;
-    this.leapFrom.copy(this.pos);
+    this.leapFrom.copy(this.pos); this.leapTo.copy(this.pos); this.cued = false; this.windTime = this.atk.wind * (this.phase > 1 ? 0.95 : 1);
     if (this.atk.blink) {
       const g = this.g, p = g.player.pos;
       g.fx.burst(this.center(new THREE.Vector3()), 40, 0x9fc8ff, 3, 0.12, 0.7); g.audio.play('shot', 0.8);
@@ -180,29 +185,57 @@ export class Enemy {
     }
   }
 
+  /** 頭目招式的地面範圍，形狀就是實際判定 */
+  private groundTells(a: EnemyAttack) {
+    const g = this.g, c = TELL_COLOR[tellOf(a)], add = (r: number, half: number, lane = 0, off = 0, at?: THREE.Vector3) => this.tells.push({ g: new GroundTell(g.scene, r, half, lane, c), off, at });
+    if (a.leap) add(a.range + 0.3, 4, 0, 0, this.leapTo);
+    else if (a.shot) { if (a.shot.kind === 'blade') { const n = a.shot.n ?? 1; for (let i = 0; i < n; i++) add(15, 0, 2.2, (i - (n - 1) / 2) * (a.shot.spread ?? 0)); } }
+    else if (a.range > 0) { if (a.swing === 'thrust') add(a.range + a.lunge, 0, 1.6); else add(a.range + a.lunge * (a.arc > 6 ? 1 : 0.6), Math.min(4, a.arc / 2)); }
+    else if (a.wave) add(3, 4);
+  }
+  private telegraph(a: EnemyAttack, t: number, w: number, dt: number) {
+    const g = this.g, R = this.rig, k = clamp(t / w, 0, 1), cue = Math.max(w * 0.35, w - CUE), kind = tellOf(a);
+    if (this.isBoss && g.settings.hints && !this.tells.length && t < w * 0.5) this.groundTells(a);
+    R.tellColor.set(TELL_COLOR[kind]); R.tellShield = a.swing === 'bash' && !!this.def.look.shield;
+    const after = t >= cue;
+    R.tell = after ? 1.5 : (this.isBoss ? 0.75 : 0.35) * k; R.shiver = this.isBoss ? clamp((t - w * 0.4) / (w * 0.4), 0, 1) : 0;
+    for (const q of this.tells) { const o = q.at ?? this.pos; q.g.set(o.x, this.leapFrom.y, o.z, this.yaw + q.off, k, after ? 0.6 + Math.sin(t * 50) * 0.4 : 0); }
+    if (a.shot?.kind === 'orb' && this.isBoss && Math.random() < dt * 45) { const n = a.shot.n ?? 1, i = Math.floor(rand(n)), s = (i - (n - 1) / 2) * 0.9; g.fx.burst(this.center(new THREE.Vector3(), 1.25).add(new THREE.Vector3(Math.cos(this.yaw) * s, 0, -Math.sin(this.yaw) * s)), 1, 0x9fd0ff, 0.2, 0.16 + k * 0.2, 0.3, 0.1); }
+    if (a.shot?.kind === 'blade') { R.root.updateMatrixWorld(true); if (Math.random() < dt * 60) g.fx.burst(R.tip.getWorldPosition(new THREE.Vector3()).lerp(R.hilt.getWorldPosition(new THREE.Vector3()), Math.random()), 1, 0xff8a3c, 0.4, 0.2, 0.4, 0.9); }
+    if (after && !this.cued) {
+      this.cued = true; R.root.updateMatrixWorld(true);
+      const o = (R.tellShield ? R.j.wrL : R.tip).getWorldPosition(new THREE.Vector3());
+      g.fx.burst(o, this.isBoss ? 26 : 8, TELL_COLOR[kind], this.isBoss ? 4.5 : 2.5, 0.09, 0.28);
+      const v = clamp(1.4 - this.distP() / 16, 0, 1) * (this.isBoss ? 1 : 0.45); if (v > 0.05) g.audio.play(kind === 'jump' ? 'tellJump' : kind === 'dodge' ? 'tellDodge' : 'tellGuard', v);
+    }
+    return after;
+  }
+
   private attack(dt: number) {
-    const g = this.g, a = this.atk!, p = g.player, sp = this.phase > 1 ? 0.9 : 1;
-    const w = a.wind * sp, ac = a.active, r = a.recover * sp, t = this.t;
+    const g = this.g, a = this.atk!, p = g.player, sp = this.phase > 1 ? 0.95 : 1;
+    const w = this.windTime, ac = a.active, r = a.recover * sp, t = this.t;
+    const locked = t < w && this.telegraph(a, t, w, dt);
     this.spin = this.rig.swing(a.swing, t, w, ac, r, dt);
     if (t < w) {
-      // 前 75% 會追著玩家轉向，最後鎖定方向——這就是該翻滾的時機
-      if (t < w * 0.75) this.yaw = turn(this.yaw, this.angP(), dt * (this.isBoss ? 5 : 4));
-      if (a.leap && t > w * 0.75) { this.leapFrom.copy(this.pos); const d = Math.max(0, this.distP() - 1.6), an = this.angP(); this.leapTo.set(this.pos.x + Math.sin(an) * d, 0, this.pos.z + Math.cos(an) * d); }
+      // 閃光之前會追著玩家轉向，閃光那一刻鎖定方向與落點
+      if (!locked) this.yaw = turn(this.yaw, this.angP(), dt * (this.isBoss ? 5 : 4));
+      if (a.leap && !locked) { this.leapFrom.copy(this.pos); const d = Math.max(0, this.distP() - 1.6), an = this.angP(); this.leapTo.set(this.pos.x + Math.sin(an) * d, 0, this.pos.z + Math.cos(an) * d); }
       if (t + dt >= w) {
         g.audio.play(a.dmg > 25 ? 'heavy' : a.shot ? 'shot' : 'swing', clamp(1.3 - this.distP() / 20, 0.1, 1));
       }
     } else if (t < w + ac) {
-      const u = (t - w) / ac;
+      const u = (t - w) / ac; this.rig.tell = 1.2;
+      for (const q of this.tells) q.g.m.material.uniforms.f.value = 1;
       if (a.leap) {
         const x = this.leapFrom.x + (this.leapTo.x - this.leapFrom.x) * u, z = this.leapFrom.z + (this.leapTo.z - this.leapFrom.z) * u;
         g.world.grid.move(this.pos, x - this.pos.x, z - this.pos.z, this.radius, true);
-        this.pos.y = g.world.grid.heightAt(this.pos.x, this.pos.z) + Math.sin(u * Math.PI) * 3;
+        this.pos.y = this.leapFrom.y + Math.sin(u * Math.PI) * 3.4;
       } else if (a.lunge) {
         const room = a.swing === 'spin' ? 9 : this.distP() - this.radius - 0.8;
         if (room > 0) g.world.grid.move(this.pos, Math.sin(this.yaw) * a.lunge * dt / ac, Math.cos(this.yaw) * a.lunge * dt / ac, this.radius, true);
       }
       this.rig.root.updateMatrixWorld(true);
-      if (a.range > 0) g.fx.trail(this, this.rig, this.phase > 1 ? 0xffa060 : 0xd8d0c0);
+      if (a.range > 0) g.fx.trail(this, this.rig, TELL_COLOR[tellOf(a)]);
       if (!this.hitDone && a.range > 0 && a.dmg > 0 && (!a.leap || u > 0.85) && u > 0.25) {
         const d = this.distP(), dy = p.pos.y - this.pos.y;
         if (d < a.range + PLAYER.radius && Math.abs(angDiff(this.yaw, this.angP())) < a.arc / 2 && dy < this.rig.height && dy > -1.6 && !(a.low && dy > 0.35)) {
@@ -213,16 +246,17 @@ export class Enemy {
       }
       if (!this.fired && (a.shot || a.zones)) { this.fired = true; this.release(a); }
     } else {
+      if (this.tells.length || this.rig.tell) this.clearTells();
       if (a.leap) this.pos.y = g.world.grid.heightAt(this.pos.x, this.pos.z);
-      if (a.wave && this.waves < (a.wave.count ?? 1) && t > w + ac + this.waves * 0.62) {
+      if (a.wave && this.waves < (a.wave.count ?? 1) && t > w + ac + this.waves * 1.0) {
         this.waves++;
         const f = a.leap || a.arc > 6 ? 0 : 2.6 * this.def.look.scale * 0.6;
-        g.hazards.wave(this.pos.x + Math.sin(this.yaw) * f, this.pos.y, this.pos.z + Math.cos(this.yaw) * f, a.wave.max, a.wave.speed, a.wave.dmg, this.def.look.weapon === 'bell' ? 0x9fc8ff : 0xd8b070);
+        g.hazards.wave(this.pos.x + Math.sin(this.yaw) * f, this.pos.y, this.pos.z + Math.cos(this.yaw) * f, a.wave.max, a.wave.speed, a.wave.dmg, TELL_COLOR.jump);
         g.cam.shake(0.3); g.audio.play('slam'); if (this.def.look.weapon === 'bell') g.audio.play('bell');
       }
       const nx = a.next;
       if (nx && t > w + ac + r * 0.35 && !this.chained) { this.chained = true; if (Math.random() < nx[1] && this.distP() < 6.5 && !p.dead) { this.begin(nx[0]); this.chained = false; return; } }
-      if (t > w + ac + r) { this.chained = false; this.wait = this.isBoss ? rand(0.15, this.phase > 1 ? 0.5 : 0.9) : rand(0.6, 1.8); this.strafeStart(); }
+      if (t > w + ac + r) { this.chained = false; this.wait = this.isBoss ? rand(0.45, this.phase > 1 ? 0.8 : 1.15) : rand(0.6, 1.8); this.strafeStart(); }
     }
   }
   private chained = false;
@@ -263,7 +297,7 @@ export class Enemy {
     this.showBar = 5; this.lost = 0;
     if (!this.awake) { dmg *= 1.5; this.wake(); }
     if (this.guarding && front && !crit) {
-      this.hp -= dmg * 0.12; this.addPosture(posture * 0.9);
+      this.hp -= dmg * 0.12; if (this.hp <= 0) { this.die(); return 'hit'; } this.addPosture(posture * 0.9);
       g.fx.burst(this.center(new THREE.Vector3()), 14, 0xffd9a0, 5, 0.06, 0.3); g.audio.play('block');
       if (this.state === 'strafe') this.wait = Math.min(this.wait, 0.25);
       return 'guard';
@@ -285,5 +319,5 @@ export class Enemy {
     this.hp = 0; this.set('dead'); this.rig.aura = 0;
     this.g.onEnemyDeath(this);
   }
-  dispose() { this.rig.dispose(); }
+  dispose() { this.clearTells(); this.rig.dispose(); }
 }

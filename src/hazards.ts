@@ -4,8 +4,34 @@ import { angDiff } from './core/math';
 import type { Game } from './game';
 
 type Shot = { o: THREE.Object3D; v: THREE.Vector3; homing: number; dmg: number; post: number; stam: number; life: number; kind: string; r: number; from: Enemy; back: boolean };
-type Wave = { m: THREE.Mesh; x: number; y: number; z: number; r: number; max: number; speed: number; dmg: number; hit: boolean };
+type Wave = { m: THREE.Mesh; x: number; y: number; z: number; r: number; max: number; speed: number; dmg: number; hit: boolean; wait: number };
 type Zone = { m: THREE.Group; x: number; z: number; r: number; t: number; delay: number; dmg: number; done: boolean; c: number };
+
+/** 重擊落地後，震波先在原地亮這麼久才擴散，站再近也來得及跳 */
+const WAVE_DELAY = 0.45;
+
+/** 地面招式範圍。half ≥ π 是整圈；lane > 0 是直線，寬度為 lane */
+export class GroundTell {
+  readonly m: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  constructor(scene: THREE.Scene, r: number, half: number, lane: number, color: number) {
+    const s = r * 2 + 0.4;
+    this.m = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      uniforms: { r: { value: r }, h: { value: half }, l: { value: lane }, k: { value: 0 }, f: { value: 0 }, c: { value: new THREE.Color(color) } },
+      vertexShader: 'varying vec2 p; void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec2 p; uniform float r,h,l,k,f; uniform vec3 c;
+        void main(){ float d=length(p),e,g;
+          if(l>0.){ if(p.y<0.||p.y>r||abs(p.x)>l*.5) discard; e=min(min(l*.5-abs(p.x),r-p.y),p.y+.1); g=p.y/r; }
+          else { float a=abs(atan(p.x,p.y)); if(d>r||a>h) discard; e=r-d; if(h<3.1) e=min(e,(h-a)*d); g=d/r; }
+          float edge=smoothstep(.09,.02,e), fill=step(g,k)*.2+.05;
+          gl_FragColor=vec4(c,(edge*.75+fill)*(.55+.45*smoothstep(0.,.25,k))*(1.+f*1.4)); }`,
+    }));
+    this.m.renderOrder = 2; scene.add(this.m);
+  }
+  /** k 由 0 填滿到 1；flash 為出手前的閃爍強度 */
+  set(x: number, y: number, z: number, yaw: number, k: number, flash: number) { this.m.position.set(x, y + 0.05, z); this.m.rotation.y = yaw; this.m.material.uniforms.k.value = k; this.m.material.uniforms.f.value = flash; }
+  dispose() { this.m.removeFromParent(); this.m.geometry.dispose(); this.m.material.dispose(); }
+}
 
 /** 會傷害玩家的場上物件：投射物、震波（要跳）、地面法陣（要離開） */
 export class Hazards {
@@ -24,7 +50,7 @@ export class Hazards {
   wave(x: number, y: number, z: number, max: number, speed: number, dmg: number, c: number) {
     const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 5, 56), this.mat(c, 0.95)); m.rotation.x = Math.PI / 2;
     const w = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.5, 56, 1, true), this.mat(c, 0.25)); w.rotation.x = -Math.PI / 2; m.add(w);
-    m.position.set(x, y + 0.2, z); this.g.scene.add(m); this.waves.push({ m, x, y, z, r: 0.4, max, speed, dmg, hit: false });
+    m.position.set(x, y + 0.2, z); this.g.scene.add(m); this.waves.push({ m, x, y, z, r: 0.4, max, speed, dmg, hit: false, wait: WAVE_DELAY });
     this.g.fx.burst(new THREE.Vector3(x, y + 0.2, z), 34, c, 6, 0.12, 0.6);
   }
   zone(x: number, z: number, r: number, delay: number, dmg: number, c: number) {
@@ -32,6 +58,13 @@ export class Hazards {
     const m = new THREE.Group(); m.position.set(x, y + 0.06, z);
     const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.93, r, 40), this.mat(c, 0.9)), fill = new THREE.Mesh(new THREE.CircleGeometry(r, 36), this.mat(c, 0.28)); ring.rotation.x = fill.rotation.x = -Math.PI / 2; m.add(ring, fill); this.g.scene.add(m);
     this.zones.push({ m, x, z, r, t: 0, delay, dmg, done: false, c });
+  }
+  /** 此刻該對場上物件做什麼：震波快到腳邊要跳，站在法陣裡要離開 */
+  get warning(): 'jump' | 'dodge' | null {
+    const p = this.g.player.pos;
+    for (const w of this.waves) { const d = Math.hypot(p.x - w.x, p.z - w.z); if (!w.hit && d < w.max && d > w.r - 0.3 && w.wait + (d - w.r) / w.speed < 0.45) return 'jump'; }
+    for (const z of this.zones) if (!z.done && Math.hypot(p.x - z.x, p.z - z.z) < z.r + 0.3) return 'dodge';
+    return null;
   }
   private kill(o: THREE.Object3D) { o.removeFromParent(); o.traverse((k) => { if (k instanceof THREE.Mesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); }
 
@@ -56,9 +89,9 @@ export class Hazards {
       return !dead;
     });
     this.waves = this.waves.filter((w) => {
-      w.r += w.speed * dt; w.m.scale.set(w.r, w.r, 1); const k = 1 - w.r / w.max; (w.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, k * 2); ((w.m.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.min(0.3, k);
+      if (w.wait > 0) { w.wait -= dt; w.r = 0.4 + Math.sin(w.wait * 30) * 0.08; } else w.r += w.speed * dt; w.m.scale.set(w.r, w.r, 1); const k = 1 - w.r / w.max; (w.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, k * 2); ((w.m.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.min(0.3, k);
       const d = Math.hypot(p.pos.x - w.x, p.pos.z - w.z);
-      if (!w.hit && Math.abs(d - w.r) < 0.45 && Math.abs(p.pos.y - w.y) < 0.45) { const r = p.receive({ dmg: w.dmg, posture: 26, stamina: 26, x: w.x, z: w.z, knock: 5 }); w.hit = true; void r; }
+      if (!w.hit && w.wait <= 0 && Math.abs(d - w.r) < 0.45 && Math.abs(p.pos.y - w.y) < 0.45) { const r = p.receive({ dmg: w.dmg, posture: 26, stamina: 26, x: w.x, z: w.z, knock: 5 }); w.hit = true; void r; }
       if (w.r < w.max) return true; this.kill(w.m); return false;
     });
     this.zones = this.zones.filter((z) => {

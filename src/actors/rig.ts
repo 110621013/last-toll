@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, lerp, smooth } from '../core/math';
+import { glowTex } from '../world/textures';
 import { BASE, JOINTS, SWINGS, type Joint, type Pose, type SwingName } from './poses';
 
 export type Weapon = 'sword' | 'rusty' | 'spear' | 'great' | 'bow' | 'staff' | 'shovel' | 'knight' | 'bell';
@@ -9,7 +10,7 @@ export interface Look {
   helm: 'hood' | 'knight' | 'bare' | 'horned' | 'veil';
   weapon: Weapon; shield?: 'kite' | 'round'; cape?: number; robe?: boolean; eye?: number; plate?: boolean;
 }
-export const WEAPON_LEN: Record<Weapon, number> = { sword: 1.05, rusty: 0.85, spear: 1.7, great: 1.5, bow: 0.3, staff: 1.0, shovel: 1.6, knight: 1.25, bell: 1.55 };
+export const WEAPON_LEN: Record<Weapon, number> = { sword: 1.05, rusty: 0.85, spear: 1.7, great: 1.5, bow: 0.3, staff: 1.0, shovel: 1.6, knight: 1.4, bell: 1.55 };
 
 type Bucket = { cloth: THREE.BufferGeometry[]; metal: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[] };
 const col = new THREE.Color();
@@ -40,7 +41,7 @@ function weaponGeo(w: Weapon, L: Look, b: Bucket) {
   };
   const grip = (len: number, z = 0) => b.cloth.push(paint(cyl(0.02, 0.022, len), wood, 0, 0, z, Math.PI / 2));
   if (w === 'sword' || w === 'rusty' || w === 'knight' || w === 'great') {
-    const wid = w === 'great' ? 0.13 : w === 'knight' ? 0.095 : 0.075;
+    const wid = w === 'great' ? 0.13 : w === 'knight' ? 0.15 : 0.075;
     grip(w === 'great' ? 0.4 : 0.24); blade(WEAPON_LEN[w], wid);
     b.metal.push(paint(box(0.05, w === 'great' ? 0.42 : 0.28, 0.05), L.trim, 0, 0, 0.13));
     b.metal.push(paint(ball(0.04), L.trim, 0, 0, w === 'great' ? -0.22 : -0.14));
@@ -79,6 +80,10 @@ export class Rig {
   private flashT = 0;
   private flashC = new THREE.Color();
   aura = 0;
+  /** 招式預警：武器（或盾）發光的顏色與強度 */
+  readonly tellColor = new THREE.Color(); tell = 0; tellShield = false; shiver = 0;
+  private armMats: THREE.MeshStandardMaterial[] = []; private shieldMats: THREE.MeshStandardMaterial[] = [];
+  private halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
   phase = Math.random() * 6;
   readonly look: Look;
   readonly height: number;
@@ -100,9 +105,10 @@ export class Rig {
     const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.65, flatShading: true });
     const mg = new THREE.MeshBasicMaterial({ vertexColors: true });
     this.mats.push(mc, mm);
-    const put = (o: THREE.Object3D, f: (b: Bucket) => void) => {
+    const put = (o: THREE.Object3D, f: (b: Bucket) => void, own?: THREE.MeshStandardMaterial[]) => {
+      const c = own ? mc.clone() : mc, m2 = own ? mm.clone() : mm; if (own) { own.push(c, m2); this.mats.push(c, m2); }
       const b: Bucket = { cloth: [], metal: [], glow: [] }; f(b);
-      ([['cloth', mc], ['metal', mm], ['glow', mg]] as const).forEach(([k, m]) => {
+      ([['cloth', c], ['metal', m2], ['glow', mg]] as const).forEach(([k, m]) => {
         if (!b[k].length) return;
         const mesh = new THREE.Mesh(mergeGeometries(b[k]), m); mesh.castShadow = k !== 'glow'; mesh.receiveShadow = true; o.add(mesh);
       });
@@ -154,7 +160,8 @@ export class Rig {
       put(lo, (b) => { b.cloth.push(paint(cyl(0.058 * B, 0.045 * B, 0.44, 7), L.cloth, 0, -0.22, 0)); b.metal.push(paint(cyl(0.068 * B, 0.052 * B, 0.26, 7), L.armor, 0, -0.2, 0.005)); b.metal.push(paint(ball(0.065 * B, 0), L.trim, 0, 0, 0.025)); b.cloth.push(paint(box(0.1 * B, 0.08, 0.24), 0x1e1a18, 0, -0.45, 0.045)); });
     };
     leg(thR, knR); leg(thL, knL);
-    put(L.weapon === 'bow' ? wrL : wrR, (b) => weaponGeo(L.weapon, L, b));
+    put(L.weapon === 'bow' ? wrL : wrR, (b) => weaponGeo(L.weapon, L, b), this.armMats);
+    this.halo.visible = false; this.root.add(this.halo);
     wrR.add(this.tip, this.hilt); this.tip.position.z = WEAPON_LEN[L.weapon]; this.hilt.position.z = WEAPON_LEN[L.weapon] * 0.35;
     if (L.shield) put(wrL, (b) => {
       const k = L.shield === 'kite';
@@ -165,7 +172,7 @@ export class Rig {
       if (k) r.scale(0.85, 1, 1.35);
       b.cloth.push(paint(r, L.cape ?? L.cloth, 0, 0.04, 0.09, Math.PI / 2, 0, k ? Math.PI : 0));
       b.metal.push(paint(ball(0.07), L.trim, 0, 0.04, 0.125));
-    });
+    }, this.shieldMats);
     if (L.cape) {
       let p: THREE.Object3D = spine;
       for (let i = 0; i < 4; i++) {
@@ -201,6 +208,7 @@ export class Rig {
       c.x = lerp(c.x, x, a); c.y = lerp(c.y, y, a); c.z = lerp(c.z, z, a);
       this.j[n].rotation.set(c.x, c.y, c.z);
     }
+    if (this.shiver > 0) { this.j.spine.rotation.z += Math.sin(t * 58) * 0.035 * this.shiver; this.j.spine.rotation.x -= 0.09 * this.shiver; }
     const bob = speed > 0.05 ? Math.abs(Math.sin(this.phase)) * 0.045 * Math.min(1, speed / 4) : 0;
     this.curY = lerp(this.curY, (target.y ?? BASE.y ?? 0) + bob, a);
     this.curTilt = lerp(this.curTilt, target.tilt ?? 0, damp(7, dt));
@@ -217,13 +225,22 @@ export class Rig {
       if (this.flashT > 0) m.emissive.copy(this.flashC).multiplyScalar(0.11);
       else m.emissive.setRGB(0.5 * this.aura, 0.16 * this.aura, 0.04 * this.aura);
     }
+    const on = this.tell > 0.01; this.halo.visible = on;
+    if (on) {
+      for (const m of this.tellShield ? this.shieldMats : this.armMats) m.emissive.copy(this.tellColor).multiplyScalar(this.tell * 0.9);
+      this.root.updateMatrixWorld(true);
+      (this.tellShield ? this.j.wrL : this.tip).getWorldPosition(this.halo.position); this.root.worldToLocal(this.halo.position);
+      this.halo.material.color.copy(this.tellColor); this.halo.material.opacity = Math.min(1, this.tell * 0.75); this.halo.scale.setScalar(0.35 + this.tell * 0.65);
+    }
   }
 
   /** 依攻擊時間軸擺姿勢。回傳旋身角度 */
   swing(name: SwingName, t: number, w: number, a: number, r: number, dt: number): number {
     const s = SWINGS[name] as { wind: Pose; hit: Pose; spin?: number };
-    if (t < w) { this.pose(s.wind, dt, Math.min(16, 3.4 / w + 4)); return 0; }
-    if (t < w + a) { this.pose(s.hit, dt, 5.5 / a); return (s.spin ?? 0) * smooth((t - w) / a); }
+    const back = s.spin ? -0.8 : 0;
+    if (t < w) { this.pose(s.wind, dt, Math.min(16, 3.4 / w + 4)); return back * smooth(t / w); }
+    this.shiver = 0;
+    if (t < w + a) { this.pose(s.hit, dt, 5.5 / a); return s.spin ? back + (s.spin - back) * smooth((t - w) / a) : 0; }
     const u = (t - w - a) / r;
     this.pose(u < 0.4 ? s.hit : BASE, dt, u < 0.4 ? 14 : 8);
     return 0;

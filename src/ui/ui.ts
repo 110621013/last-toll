@@ -15,11 +15,11 @@ export class UI {
   private embers = el('embers'); private shown = 0;
   private boss = el('boss hide', '<h3></h3>' + bar('hp') + bar('po'));
   private sub = el('sub hide'); private prompt = el('prompt hide'); private toasts = el('toast'); private banner = el('banner'); private fadeEl = el('fade'); private vig = el('vig');
-  private lockEl = el('lock hide'); private crit = el('crit hide'); private foes: HTMLElement[] = [];
-  private hud = el('hud'); private over?: HTMLElement; private subQ: [string, number][] = []; private subT = 0; private v = new THREE.Vector3(); private hurt = 0; private lastHp = 0;
+  private lockEl = el('lock hide'); private crit = el('crit hide'); private peril = el('peril hide'); private foes: HTMLElement[] = [];
+  private hud = el('hud'); private over?: HTMLElement; private subQ: [string, number][] = []; private subT = 0; private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private hurt = 0; private lastHp = 0;
 
   constructor(private g: Game) {
-    this.hud.append(this.vig, this.bars, this.flask, this.embers, this.lockEl, this.crit, this.boss, this.sub, this.prompt, this.toasts);
+    this.hud.append(this.vig, this.bars, this.flask, this.embers, this.lockEl, this.crit, this.peril, this.boss, this.sub, this.prompt, this.toasts);
     for (let i = 0; i < 8; i++) { const f = el('foe hide', bar('hp') + bar('po')); this.foes.push(f); this.hud.append(f); }
     this.root.append(this.hud, this.banner, this.fadeEl);
     this.prompt.addEventListener('pointerdown', (e) => { e.stopPropagation(); g.input.press('interact'); g.input.release('interact'); });
@@ -49,6 +49,8 @@ export class UI {
     if (bo) { this.boss.querySelector('h3')!.textContent = b!.def.boss!.title; this.set(this.boss, '.hp', b!.hp / b!.def.hp); this.set(this.boss, '.po', b!.posture / b!.def.posture); }
     const L = g.lock, lp = L && this.project(L.center(new THREE.Vector3())); this.lockEl.classList.toggle('hide', !lp || L!.state === 'broken'); if (lp) this.lockEl.style.translate = `${lp[0]}px ${lp[1]}px`;
     const br = g.nearestBroken(p.pos, 6), bp = br && this.project(br.center(new THREE.Vector3(), 0.55)); this.crit.classList.toggle('hide', !bp); if (bp) this.crit.style.translate = `${bp[0]}px ${bp[1]}px`;
+    const wk = g.settings.hints && b?.alive ? g.hazards.warning ?? b.warning : null, wp = wk && wk !== 'guard' ? this.project(this.v2.set(p.pos.x, p.pos.y + 2.25, p.pos.z)) : null;
+    this.peril.classList.toggle('hide', !wp); if (wp) { this.peril.textContent = wk === 'jump' ? '跳' : '避'; this.peril.dataset.k = wk!; this.peril.style.translate = `${wp[0]}px ${wp[1]}px`; }
     let n = 0;
     for (const e of g.enemies) { if (n >= this.foes.length || e.isBoss || !e.alive || (e.showBar <= 0 && e !== L)) continue; const q = this.project(e.center(new THREE.Vector3(), 1.16)); if (!q) continue; const f = this.foes[n++]; f.classList.remove('hide'); f.style.translate = `${q[0]}px ${q[1]}px`; this.set(f, '.hp', e.hp / e.def.hp); this.set(f, '.po', e.posture / e.def.posture); }
     for (; n < this.foes.length; n++) this.foes[n].classList.add('hide');
@@ -72,9 +74,9 @@ export class UI {
   }
   private settings(back: () => void) {
     const s = this.g.settings;
-    const n = el('panel', `<div class="card"><h2>設定</h2><label class="row">滑鼠靈敏度<input type="range" min=".2" max="3" step=".05" value="${s.sens}" data-k="sens"></label><label class="row">音量<input type="range" min="0" max="1" step=".05" value="${s.volume}" data-k="volume"></label><div class="row"><span>畫質<small>切換後於下次載入關卡生效</small></span><button data-a="q">${s.quality === 'high' ? '高' : '低'}</button></div><div class="acts"><button data-a="back">返回</button></div></div>`);
+    const n = el('panel', `<div class="card"><h2>設定</h2><label class="row">滑鼠靈敏度<input type="range" min=".2" max="3" step=".05" value="${s.sens}" data-k="sens"></label><label class="row">音量<input type="range" min="0" max="1" step=".05" value="${s.volume}" data-k="volume"></label><div class="row"><span>畫質<small>切換後於下次載入關卡生效</small></span><button data-a="q">${s.quality === 'high' ? '高' : '低'}</button></div><div class="row"><span>招式預警<small>頭目招式的地面範圍與「跳／避」提示。武器光色不受影響</small></span><button data-a="h">${s.hints ? '開' : '關'}</button></div><div class="acts"><button data-a="back">返回</button></div></div>`);
     n.querySelectorAll<HTMLInputElement>('input').forEach((i) => i.addEventListener('input', () => { s[i.dataset.k as 'sens' | 'volume'] = +i.value; this.g.applySettings(); }));
-    this.on(n, 'q', () => { s.quality = s.quality === 'high' ? 'low' : 'high'; n.querySelector('[data-a=q]')!.textContent = s.quality === 'high' ? '高' : '低'; this.g.applySettings(); }); this.on(n, 'back', back); this.open(n);
+    this.on(n, 'q', () => { s.quality = s.quality === 'high' ? 'low' : 'high'; n.querySelector('[data-a=q]')!.textContent = s.quality === 'high' ? '高' : '低'; this.g.applySettings(); }); this.on(n, 'h', () => { s.hints = !s.hints; n.querySelector('[data-a=h]')!.textContent = s.hints ? '開' : '關'; this.g.applySettings(); }); this.on(n, 'back', back); this.open(n);
   }
   pause() {
     const n = el('panel', `<div class="card"><h2>暫停</h2><div class="keys">${KEYHELP.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div><div class="acts"><button data-a="res">繼續</button><button data-a="set">設定</button><button data-a="quit">回到標題</button></div></div>`);
