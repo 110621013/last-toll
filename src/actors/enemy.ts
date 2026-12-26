@@ -32,7 +32,7 @@ export class Enemy {
   private stepT = 0; private moveSpeed = 0; private fwd = 1; private side = 0; private spin = 0; private lost = 0;
 
   constructor(private g: Game, readonly spawn: Spawn) {
-    this.def = ENEMIES[spawn.type]; const more = g.fps && FPS_MOVES[spawn.type]; if (more) this.def = { ...this.def, attacks: { ...this.def.attacks, ...more } }; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
+    this.def = ENEMIES[spawn.type]; const own = g.fps && FPS_MOVES[spawn.type]; if (own) this.def = { ...this.def, attacks: own }; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
     this.pos.set(spawn.x, g.world.grid.heightAt(spawn.x, spawn.z), spawn.z);
     this.home = this.pos.clone(); this.yaw = this.homeYaw = spawn.yaw;
     this.hp = this.def.hp; this.radius = this.def.body ? { crab: 0.85, jelly: 0.45, slag: 0.6, pourer: 0.8, chime: 0.6 }[this.def.body] * (this.def.bodyScale ?? 1) : 0.4 * this.def.look.scale * Math.max(1, this.def.look.bulk);

@@ -77,7 +77,7 @@ Windows 連按五次 Shift 會跳出「相黏鍵」視窗。請在「設定 → 
 | 左 Shift | 按住衝刺。沒有翻滾和格擋 |
 | E／F | 回復／互動 |
 
-槍的數值與後座彈道在 `src/fps/guns.ts`，射擊、命中判定和槍的動作在 `src/fps/fps.ts`，頭目的遠距離招式在 `src/fps/bosses.ts`。飛行中的光球、石塊、水彈和火星可以打掉。可以和作弊模式合用：`?fps&cheat&level=5`。
+槍的數值與後座彈道在 `src/fps/guns.ts`，射擊、命中判定和槍的動作在 `src/fps/fps.ts`，頭目在這個模式的招式表在 `src/fps/bosses.ts`（和魂系版各自獨立）。飛行中的光球、石塊、水彈和火星可以打掉。可以和作弊模式合用：`?fps&cheat&level=5`。
 
 ## 劇情與畫風
 

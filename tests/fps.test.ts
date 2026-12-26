@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadSettings } from '../src/core/save';
 import { ENEMIES } from '../src/actors/defs';
 import { Input } from '../src/core/input';
@@ -18,13 +18,25 @@ it('招式預警預設關閉，舊版的 hints 不沿用', () => {
   Object.assign(globalThis, { localStorage: { getItem: (k: string) => mem[k] ?? null }, matchMedia: () => ({ matches: false }) });
   expect(loadSettings().tells).toBe(false);
 });
-it('頭目的遠距離招式：前搖夠長、起手姿勢和原本的招都不同', () => {
-  for (const [type, moves] of Object.entries(FPS_MOVES)) {
-    const base = Object.values(ENEMIES[type as EnemyType].attacks).filter((a) => a.weight > 0 && !a.blink).map((a) => a.swing), add = Object.entries(moves);
-    for (const [n, a] of add) { expect(a.wind, n).toBeGreaterThanOrEqual(0.8); expect(a.max, n).toBeGreaterThan(20); if (!a.blink) expect(base, `${type} ${n}`).not.toContain(a.swing); if (a.volley) expect(a.recover, n).toBeGreaterThan(a.volley.count * a.volley.gap); }
-    expect(new Set(add.map(([, a]) => a.swing)).size).toBe(add.length);
-  }
+describe.each(Object.entries(FPS_MOVES))('射擊版 %s', (type, moves) => {
+  const all = Object.entries(moves), starters = all.filter(([, a]) => a.weight > 0);
+  it('自成一套：連段和反擊都接得到自己的招', () => {
+    for (const [n, a] of all) if (a.next) expect(moves[a.next[0]], n).toBeDefined();
+    if (all.some(([, a]) => a.stance)) expect(moves.riposte).toBeDefined();
+  });
+  it('遠近都有招，遠距離第一階段至少三種', () => {
+    expect(starters.some(([, a]) => a.min === 0 && !a.phase)).toBe(true); expect(starters.filter(([, a]) => a.max > 20 && !a.phase).length).toBeGreaterThanOrEqual(3);
+  });
+  it('起手姿勢都不同，前搖夠長，連發在硬直內打完', () => {
+    const plain = starters.filter(([, a]) => !a.blink).map(([, a]) => a.swing); expect(new Set(plain).size).toBe(plain.length);
+    for (const [n, a] of all) { expect(a.wind, n).toBeGreaterThanOrEqual(a.weight > 0 ? 0.7 : 0.55); if (a.volley) expect(a.recover, n).toBeGreaterThan(a.volley.count * a.volley.gap); }
+  });
+  it('和魂系版不共用任何一筆招式資料', () => { const souls = new Set(Object.values(ENEMIES[type as EnemyType].attacks)); for (const [n, a] of all) expect(souls.has(a), n).toBe(false); });
 });
+it('射擊版獨有的機制不會跑進魂系版', () => {
+  for (const [t, d] of Object.entries(ENEMIES)) for (const [n, a] of Object.entries(d.attacks)) { expect(a.volley ?? a.summon, `${t} ${n}`).toBeUndefined(); if (a.shot) expect(['arrow', 'orb', 'blade', 'tide']).toContain(a.shot.kind); }
+});
+it('每個頭目都有射擊版', () => { expect(Object.keys(FPS_MOVES).sort()).toEqual(Object.entries(ENEMIES).filter(([, d]) => d.boss).map(([t]) => t).sort()); });
 it('滑鼠假訊號會被濾掉，真的快速甩動不會', () => {
   const i = Object.assign(Object.create(Input.prototype), { mx: 0, my: 0, quiet: 0, pace: 0, odd: false }) as Input;
   for (const x of [6, 8, 7, 620, 8, 6]) i.move(x, 0); expect(i.mx).toBe(35);
