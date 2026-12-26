@@ -36,7 +36,7 @@ export const variedDrops = (d: Record<RuneId, RuneId>) => { const seen = new Set
 /** 這把槍裝不裝得上這個配件，參考真槍的導軌、槍口與彈匣規格 */
 export function fits(g: GunId, p: PartId) { const G = GUNS[g]; return !G.no?.[PARTS[p].slot] && !G.not?.includes(p) && (p === 'mag45' ? G.mags[1] : p === 'mag60' ? G.mags[2] : 1) > 0; }
 /** 配件在這把槍上的名字，彈匣會寫出實際發數 */
-export const partName = (g: GunId, p: PartId) => (PARTS[p].slot === 'mag' && fits(g, p) ? `${GUNS[g].mags[p === 'mag45' ? 1 : 2]} 發${g === 'm249' ? '彈鏈袋' : g === 'mp5' && p === 'mag60' ? '彈鼓' : '彈匣'}` : PARTS[p].name);
+export const partName = (g: GunId, p: PartId) => (PARTS[p].slot === 'mag' && fits(g, p) ? `${GUNS[g].mags[p === 'mag45' ? 1 : 2]} 發${g === 'm249' ? '彈鏈袋' : '彈匣'}` : PARTS[p].name);
 /** 這把槍目前裝了什麼，壞掉、沒撿到或裝不上的一律當成沒裝 */
 export function loadout(s: SaveData, g: GunId): Partial<Record<Slot, PartId>> {
   const o: Partial<Record<Slot, PartId>> = {};

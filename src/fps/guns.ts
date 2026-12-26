@@ -2,7 +2,7 @@ import type { SaveData } from '../core/save';
 import type { Mods, PartId, Slot } from './parts';
 
 /** ?fps 模式的槍，裸槍數值；配件見 parts.ts，模型見 models.ts。角度單位是度，時間是秒，傷害會再乘玩家的攻擊倍率 */
-export type GunId = 'ak' | 'm4' | 'ak12' | 'spear' | 'val' | 'mp5' | 'mp7' | 'm249' | 'm110' | 'm700';
+export type GunId = 'ak' | 'm4' | 'ak12' | 'spear' | 'val' | 'm870' | 'mp7' | 'm249' | 'm110' | 'm700';
 export interface GunDef {
   name: string; kind: string; desc: string; trait: string; weak: string;
   rpm: number; dmg: number; head: number; posture: number;
@@ -13,7 +13,7 @@ export interface GunDef {
   recoil: [number, number][]; loop: number;
   /** 畫面回正的速度 */ settle: number;
   /** 槍身後退的距離 */ kick: number;
-  sfx: 'ak' | 'm4' | 'ak12' | 'spear' | 'mp5' | 'mp7' | 'm249' | 'm110' | 'm700';
+  sfx: 'ak' | 'm4' | 'ak12' | 'spear' | 'm870' | 'mp7' | 'm249' | 'm110' | 'm700';
   /** 彈匣發數：原廠、加長、大容量。0 是這把槍沒有這種彈匣 */
   mags: [number, number, number];
   /** 這把槍天生的倍率，之後再乘上配件 */
@@ -21,6 +21,9 @@ export interface GunDef {
   /** 走路速度倍率 */ walk?: number;
   /** 每按一次才打一發 */ semi?: boolean;
   /** 每發之後要拉槍機 */ bolt?: boolean;
+  /** 每發之後要拉泵 */ pump?: boolean;
+  /** 一顆一顆裝彈，每顆幾秒。這種槍的 reload 是從空裝到滿的總秒數，只給介面和平衡測試用 */ shell?: number;
+  /** 一發有幾顆彈丸，dmg 和 posture 是每一顆的量，spread.base 就是散布角 */ pellets?: number;
   /** 傷害隨距離遞減：開始、結束（公尺）、剩下的比例 */ fall?: [number, number, number];
   /** 一發能多穿過幾隻 */ pierce?: number;
   /** 打在舉盾敵人身上仍有的傷害比例 */ ap?: number;
@@ -57,11 +60,11 @@ export const GUNS: Record<GunId, GunDef> = {
     rpm: 900, dmg: 7.4, head: 2.6, posture: 2, reload: 2.1, draw: 0.6, spread: { base: 0.45, shot: 0.15, max: 1.5, move: 2.2 },
     recoil: [[0.42, 0], [0.55, 0.05], [0.65, -0.08], [0.68, 0.1], [0.62, 0.18], [0.52, -0.2], [0.4, -0.32], [0.28, -0.34], [0.2, 0.3], [0.16, 0.45], [0.14, 0.3], [0.12, -0.35], [0.12, -0.42], [0.1, 0.2]], loop: 8, settle: 8, kick: 0.05, sfx: 'm4',
   },
-  mp5: {
-    name: 'MP5', kind: '衝鋒槍', desc: '四十年來，走廊裡最可靠的同伴。', trait: '後座極小，走路射擊也很準，開鏡快、腳步輕。', weak: '傷害低，超過 15 公尺開始變弱。', mags: [30, 40, 50], base: { ads: 1.3, hip: 0.72, move: 0.45, noise: 18 }, walk: 1.08, fall: [15, 34, 0.5],
-    not: ['hider', 'comp'],
-    rpm: 800, dmg: 6.7, head: 2.5, posture: 1.7, reload: 2, draw: 0.5, spread: { base: 0.5, shot: 0.09, max: 1.1, move: 2.2 },
-    recoil: [[0.31, 0], [0.33, 0.03], [0.36, -0.05], [0.36, 0.06], [0.34, 0.1], [0.31, -0.1], [0.22, -0.16], [0.16, 0.12], [0.1, 0.2], [0.08, -0.14], [0.08, -0.2], [0.08, 0.1]], loop: 7, settle: 10, kick: 0.035, sfx: 'mp5',
+  m870: {
+    name: 'M870', kind: '霰彈槍', desc: '門後面有什麼，先問過它再說。', trait: '一發九顆鹿彈。近距離中六顆以上會把小怪轟退、砸開盾牌、打斷出手。', weak: '超過 9 公尺威力快速下降。每發都要拉泵，子彈一顆一顆裝（按射擊可以中斷）。', mags: [6, 8, 0], base: { ads: 1.1, noise: 34 }, pump: true, shell: 0.5, pellets: 9, fall: [9, 24, 0.25],
+    no: { grip: '前護木要前後拉動，裝不了握把' }, not: ['hider'],
+    rpm: 70, dmg: 9.2, head: 1.6, posture: 3.4, reload: 3.3, draw: 0.75, spread: { base: 2.7, shot: 0.5, max: 0.8, move: 1 },
+    recoil: [[2.9, 0.25], [2.9, -0.3]], loop: 0, settle: 6.5, kick: 0.15, sfx: 'm870',
   },
   mp7: {
     name: 'MP7', kind: '衝鋒槍', desc: '小得像玩具，直到它開始說話。', trait: '射速最快，4.6 公釐小口徑彈打得穿盾牌，換彈也快。', weak: '單發傷害最低，彈匣一下就空，超過 18 公尺開始變弱。', mags: [30, 40, 0], base: { ads: 1.35, hip: 0.75, move: 0.5, noise: 18 }, walk: 1.1, fall: [18, 38, 0.55], ap: 0.75,
@@ -94,12 +97,14 @@ export const GUN_IDS = Object.keys(GUNS) as GunId[];
 export const GUN_KEYS = GUN_IDS.map((_, i) => `Digit${(i + 1) % 10}`);
 
 /** 寶箱的 id 與預設內容。一開始就有 AK 和 M4，其餘都在寶箱裡。之後要加槍，就加新的寶箱 id，不要改舊的 */
-export const CHESTS = { 'gun-1': 'mp5', 'gun-2': 'ak12', 'gun-3': 'val', 'gun-4': 'm110', 'gun-5': 'mp7', 'gun-6': 'm249', 'gun-7': 'spear', 'gun-8': 'm700' } as const satisfies Record<string, GunId>;
+export const CHESTS = { 'gun-1': 'm870', 'gun-2': 'ak12', 'gun-3': 'val', 'gun-4': 'm110', 'gun-5': 'mp7', 'gun-6': 'm249', 'gun-7': 'spear', 'gun-8': 'm700' } as const satisfies Record<string, GunId>;
 export type ChestId = keyof typeof CHESTS;
 export const CHEST_IDS = Object.keys(CHESTS) as ChestId[];
 const START: GunId[] = ['ak', 'm4'];
-export const gunIn = (s: SaveData, c: ChestId): GunId => { const g = s.chests?.[c]; return g && Object.hasOwn(GUNS, g) ? g : CHESTS[c]; };
-export const ownsGun = (s: SaveData, g: GunId) => !!s.cheat || START.includes(g) || CHEST_IDS.some((c) => s.taken.includes(c) && gunIn(s, c) === g);
+/** 改版時換掉的槍：舊存檔的寶箱內容照這裡對應 */
+const RENAMED: Record<string, GunId> = { mp5: 'm870' };
+export const gunIn = (s: SaveData, c: ChestId): GunId => { const r = s.chests?.[c], g = r && (RENAMED[r] ?? r); return g && Object.hasOwn(GUNS, g) ? g : CHESTS[c]; };
+export const ownsGun = (s: SaveData, g: GunId) => Object.hasOwn(GUNS, g) && (!!s.cheat || START.includes(g) || CHEST_IDS.some((c) => s.taken.includes(c) && gunIn(s, c) === g));
 export const ownedGuns = (s: SaveData) => GUN_IDS.filter((g) => ownsGun(s, g));
 /** 這趟旅程每個寶箱裡放哪把槍。只補還沒分配的寶箱，已經分配過的不動 */
 export function rollChests(s: SaveData, rnd: () => number = Math.random): boolean {
