@@ -22,5 +22,5 @@ export const reward = (f: Foe) => 1 + (f.hp - 1) * 0.35 + (f.dmg - 1) * 0.5;
 /** 開始第 n 周目：回到第一關，頭目、閘門、餘燼道具與鐘火重置；等級、武器、符文（配件）、碎片都保留 */
 export function startCycle(s: SaveData, n: number, foe: Foe, emberIds: ReadonlySet<string>) {
   s.cleared = clearedOf(s); s.cycle = Math.min(Math.max(1, n), maxCycle(s)); s.foe = { hp: safe(foe.hp, 20), dmg: safe(foe.dmg, 5) };
-  s.reached = Math.max(s.reached ?? 0, s.cleared ? 5 : s.level); s.level = 0; s.bosses = []; s.opened = []; s.camps = {}; s.deaths = {}; s.taken = s.taken.filter((i) => !emberIds.has(i));
+  s.reached = Math.max(s.reached ?? 0, s.cleared ? 5 : s.level); s.level = 0; s.bosses = []; s.opened = []; s.fire = {}; s.deaths = {}; s.taken = s.taken.filter((i) => !emberIds.has(i));
 }

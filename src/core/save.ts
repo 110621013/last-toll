@@ -18,8 +18,8 @@ export interface SaveData {
   reached?: number;
   /** 第幾周目、破關過的最高周目、敵人倍率。讀取一律用 cycle.ts 的函式 */
   cycle?: number; cleared?: number; foe?: { hp: number; dmg: number };
-  /** 各關最後歇息的鐘火（由南到北的序號） */
-  camps?: Partial<Record<number, number>>;
+  /** 各關最後歇息的鐘火（由南到北的序號），沒有就是第一個。舊名 camps 的紀錄曾把人誤放到頭目前那個鐘火，所以換名字不沿用 */
+  fire?: Partial<Record<number, number>>;
   /** 各頭目累積打死玩家幾次 */
   deaths?: Record<string, number>;
   /** 作弊存檔：能力值任意調，武器與符文全開 */

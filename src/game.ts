@@ -37,12 +37,8 @@ export const BOSSES = LEVELS.map((d) => new LevelBuilder(d).boss.type as string)
 const EMBERS: ReadonlySet<string> = new Set(LEVELS.flatMap((d) => new LevelBuilder(d).items.filter((i) => i.kind === 'embers').map((i) => i.id)));
 /** 地圖拉長後小怪變三倍，餘燼打折，等級才不會衝得比頭目快太多 */
 const MOB_EMBERS = 0.5;
-/** 該從哪個鐘火醒來。舊存檔沒有紀錄：在舊區域拿過東西或開過閘門，就從舊起點（最後一個鐘火）開始 */
-export function campAt(s: SaveData, b: LevelBuilder): number {
-  const n = s.camps?.[s.level]; if (n !== undefined) return Math.min(Math.max(0, n), b.camps.length - 1);
-  const old = b.camps[b.camps.length - 1].z + 6, used = [...b.items.filter((i) => s.taken.includes(i.id) && i.kind !== 'embers' && i.kind !== 'rune'), ...b.gates.filter((g) => s.opened.includes(g.id)).map((g) => ({ z: g.lz }))];
-  return used.some((i) => i.z < old) && !b.gates.some((g) => g.lz > old && s.opened.includes(g.id)) ? b.camps.length - 1 : 0;
-}
+/** 該從哪個鐘火醒來。沒坐過就一定是第一個，不從其他紀錄推測，不然新區域會被跳過 */
+export const campAt = (s: SaveData, b: LevelBuilder) => Math.min(Math.max(0, Math.floor(Number(s.fire?.[s.level])) || 0), b.camps.length - 1);
 /** 遊戲主體：模式切換、關卡載入、互動、每幀更新 */
 export class Game {
   scene = new THREE.Scene(); renderer: THREE.WebGLRenderer; composer!: EffectComposer; private bloom?: UnrealBloomPass; private style!: StylePass;
@@ -183,8 +179,8 @@ export class Game {
     const { yaw } = this.player, at = this.player.pos.clone(), cy = this.cam.yaw; this.audio.play('rest');
     this.respawn(); this.player.pos.copy(at); this.player.yaw = yaw; this.cam.snap(cy); this.player.rest(); writeSave(this.save); this.ui.bonfire(true);
   }
-  /** 選關：標題和鐘火都能用。破關之後，去到哪一關那裡的頭目都會重生 */
-  travel(i: number, refight: boolean) { this.depart(() => travelTo(this.save, i, BOSSES[i], refight || clearedOf(this.save) > 0)); }
+  /** 選關：標題和鐘火都能用。平常從那一關的起點走起；direct 是直達頭目前的鐘火。直達或破關之後，那裡的頭目會重生 */
+  travel(i: number, direct: boolean) { this.depart(() => { travelTo(this.save, i, BOSSES[i], direct || clearedOf(this.save) > 0); (this.save.fire ??= {})[this.save.level] = direct ? 2 : 0; }); }
   /** 開始新的周目 */
   newCycle(n: number, foe: Foe) { this.depart(() => startCycle(this.save, n, foe, EMBERS)); }
   private depart(change: () => void) {
@@ -208,7 +204,7 @@ export class Game {
     this.mode = 'busy'; this.input.enabled = false; this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
     setTimeout(() => {
       if (g !== this.gen) return;
-      if (this.save.level + 1 < LEVELS.length) { this.save.level++; this.save.reached = reachedLevel(this.save); writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
+      if (this.save.level + 1 < LEVELS.length) { this.save.level++; (this.save.fire ??= {})[this.save.level] = 0; this.save.reached = reachedLevel(this.save); writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
       this.panel(() => this.ui.crawl('殘鐘', ['你把鐘舌掛了回去，握住鐘繩。這一次，它響了。', '山是青的，瓦是紅的。顏色一筆一筆回到原來的地方。', '墓園裡，歐恩在那座小小的墓前，說了再見。', '你等著忘記些什麼。可是什麼也沒有少。', '第一個守鐘人把名字拿回去了，鐘不再需要別人的。', '天亮的時候，塔頂有人探出頭來，對你笑，喊了你的名字。'], '回到標題', () => { writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
     }, 1400);
   }
@@ -219,7 +215,7 @@ export class Game {
     const near = (x: number, z: number, t: string, f: () => void, r = 0) => { const d = Math.hypot(p.x - x, p.z - z) - r; if (d < best && Math.abs(this.world.grid.visualAt(x, z) - p.y) < 1.6) { best = d; text = t; this.interact = f; } };
     if (this.player.dead || this.player.state !== 'move') { this.ui.setPrompt(null); return; }
     if (!this.bossFight) b.camps.forEach((c, n) => near(c.x, c.z, '在鐘火旁坐下', () => {
-      (this.save.camps ??= {})[this.save.level] = n; this.audio.play('ui'); writeSave(this.save); this.player.rest(); this.panel(() => this.ui.bonfire());
+      (this.save.fire ??= {})[this.save.level] = n; this.audio.play('ui'); writeSave(this.save); this.player.rest(); this.panel(() => this.ui.bonfire());
     }, 0.4));
     for (const n of b.notes) near(n.x, n.z, '閱讀', () => this.panel(() => this.ui.note(n.title, n.text)));
     for (const i of b.items) if (!this.save.taken.includes(i.id)) near(i.x, i.z, '拾取', () => {

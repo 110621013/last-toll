@@ -60,10 +60,10 @@ describe('選關', () => {
 });
 
 describe('多周目', () => {
-  const won = (): SaveData => ({ ...newSave(), level: 5, lv: 40, vig: 14, shards: 2, reached: 5, opened: ['g1'], taken: ['r-keen', 'g-shard', 'g-emb', 'gun-1'], bosses: ['gravedigger', 'nameless'], camps: { 0: 2 } });
+  const won = (): SaveData => ({ ...newSave(), level: 5, lv: 40, vig: 14, shards: 2, reached: 5, opened: ['g1'], taken: ['r-keen', 'g-shard', 'g-emb', 'gun-1'], bosses: ['gravedigger', 'nameless'], fire: { 0: 2 } });
   it('舊存檔打贏最終頭目就解鎖，沒破關的不解鎖', () => { expect(unlocked(newSave())).toBe(false); const s = won(); expect([clearedOf(s), cycleOf(s), maxCycle(s)]).toEqual([1, 1, 2]); expect(foeOf(s)).toEqual({ hp: 1, dmg: 1 }); travelTo(s, 5, 'nameless', true); expect(unlocked(s)).toBe(true); });
   it('開始新周目：頭目、閘門、餘燼重來，其餘保留', () => {
-    const s = won(); startCycle(s, 2, preset(2), new Set(['g-emb'])); expect([s.level, s.cycle, s.cleared, s.reached, s.lv, s.vig, s.shards]).toEqual([0, 2, 1, 5, 40, 14, 2]); expect(s.bosses).toEqual([]); expect(s.opened).toEqual([]); expect(s.camps).toEqual({}); expect(s.taken).toEqual(['r-keen', 'g-shard', 'gun-1']); expect(foeOf(s)).toEqual({ hp: 2, dmg: 1.25 }); expect(WEAPON_IDS.every((w) => ownsWeapon(s, w))).toBe(true);
+    const s = won(); startCycle(s, 2, preset(2), new Set(['g-emb'])); expect([s.level, s.cycle, s.cleared, s.reached, s.lv, s.vig, s.shards]).toEqual([0, 2, 1, 5, 40, 14, 2]); expect(s.bosses).toEqual([]); expect(s.opened).toEqual([]); expect(s.fire).toEqual({}); expect(s.taken).toEqual(['r-keen', 'g-shard', 'gun-1']); expect(foeOf(s)).toEqual({ hp: 2, dmg: 1.25 }); expect(WEAPON_IDS.every((w) => ownsWeapon(s, w))).toBe(true);
     startCycle(s, 9, preset(9), new Set()); expect(s.cycle).toBe(2); s.bosses.push('nameless'); expect(maxCycle(s)).toBe(3);
   });
   it('壞掉的倍率當成 1，超過上限會被壓回', () => { expect(foeOf({ ...newSave(), foe: { hp: NaN, dmg: -3 } })).toEqual({ hp: 1, dmg: 1 }); expect(foeOf({ ...newSave(), foe: { hp: 999, dmg: 999 } })).toEqual({ hp: 20, dmg: 5 }); for (let n = 1; n < 12; n++) { expect(HP_STEPS).toContain(preset(n).hp); expect(DMG_STEPS).toContain(preset(n).dmg); } });
