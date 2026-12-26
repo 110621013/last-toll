@@ -21,6 +21,7 @@ export interface GunDef {
   /** 走路速度倍率 */ walk?: number;
   /** 每按一次才打一發 */ semi?: boolean;
   /** 每發之後要拉槍機 */ bolt?: boolean;
+  /** 開膛待擊：膛內不留子彈，換彈不會多一發 */ open?: boolean;
   /** 每發之後要拉泵 */ pump?: boolean;
   /** 一顆一顆裝彈，每顆幾秒。這種槍的 reload 是從空裝到滿的總秒數，只給介面和平衡測試用 */ shell?: number;
   /** 一發有幾顆彈丸，dmg 和 posture 是每一顆的量，spread.base 就是散布角 */ pellets?: number;
@@ -72,7 +73,7 @@ export const GUNS: Record<GunId, GunDef> = {
     rpm: 950, dmg: 5.7, head: 2.4, posture: 1.5, reload: 1.7, draw: 0.45, spread: { base: 0.52, shot: 0.1, max: 1.25, move: 2.2 },
     recoil: [[0.32, 0], [0.36, -0.04], [0.42, 0.06], [0.44, 0.1], [0.42, -0.1], [0.36, -0.2], [0.28, -0.22], [0.2, 0.2], [0.14, 0.3], [0.1, 0.2], [0.1, -0.26], [0.1, -0.3], [0.1, 0.12]], loop: 7, settle: 9.5, kick: 0.035, sfx: 'mp7',
   },
-  m249: {
+  m249: { open: true,
     name: 'M249', kind: '輕機槍', desc: '有些問題，用一整條彈鏈來回答。', trait: '一百發彈鏈，連射越久準星越收，適合站定壓制。', weak: '很重：走得慢、開鏡慢，換一次彈鏈要五秒。', mags: [100, 0, 200], base: { ads: 0.6, hip: 1.35, noise: 30, reload: 1 }, walk: 0.82, steady: true,
     rpm: 800, dmg: 7.9, head: 2.4, posture: 2.4, reload: 5, draw: 1.1, spread: { base: 0.95, shot: 0.12, max: 0.5, move: 3.6 },
     recoil: [[0.5, 0], [0.55, 0.08], [0.6, -0.1], [0.55, 0.14], [0.45, -0.18], [0.35, 0.2], [0.22, -0.26], [0.14, 0.3], [0.1, -0.3], [0.1, 0.34], [0.1, -0.34], [0.08, 0.28], [0.08, -0.26]], loop: 7, settle: 7, kick: 0.05, sfx: 'm249',

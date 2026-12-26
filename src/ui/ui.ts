@@ -14,7 +14,7 @@ import { RUNES, RUNE_IDS, SPECIAL, WEAPONS, WEAPON_IDS, equipped, inscribed, own
 
 const NAMES: Record<string, string> = { Mouse0: '左鍵', Mouse1: '中鍵', Mouse2: '右鍵', Mouse3: '側鍵（後）', Mouse4: '側鍵（前）', Space: '空白鍵', ShiftLeft: '左 Shift', ShiftRight: '右 Shift', ControlLeft: '左 Ctrl', ControlRight: '右 Ctrl', AltLeft: '左 Alt', AltRight: '右 Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
 export const keyName = (c: string) => NAMES[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '數字鍵盤 ');
-const ACTIONS: [Action, string][] = [['light', '輕攻擊'], ['heavy', '重攻擊'], ['guard', '舉盾，抓準瞬間為完美格擋'], ['roll', '翻滾，按住衝刺'], ['jump', '跳躍'], ['lock', '鎖定'], ['heal', '回復'], ['interact', '互動'], ['menu', '角色與武器'], ['forward', '前進'], ['back', '後退'], ['left', '向左'], ['right', '向右'], ['camLeft', '視角左轉／換目標'], ['camRight', '視角右轉／換目標']];
+const ACTIONS: [Action, string][] = [['light', '輕攻擊'], ['heavy', '重攻擊'], ['guard', '舉盾，抓準瞬間為完美格擋'], ['roll', '翻滾，按住衝刺'], ['slide', '滑鏟（射擊模式）'], ['jump', '跳躍'], ['lock', '鎖定'], ['heal', '回復'], ['interact', '互動'], ['menu', '角色與武器'], ['forward', '前進'], ['back', '後退'], ['left', '向左'], ['right', '向右'], ['camLeft', '視角左轉／換目標'], ['camRight', '視角右轉／換目標']];
 const CH = [['vig', '體魄'], ['end', '氣息'], ['str', '劍勢']] as const;
 const el = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 const bar = (c: string, l = '') => `<div class="bar ${c}">${c === 'po' ? '' : '<b></b>'}<i></i>${l ? `<span class="lbl">${l}</span>` : ''}</div>`;
@@ -70,7 +70,7 @@ export class UI {
     const hk = keyName(p && g.input.keys.heal[0] ? g.input.keys.heal[0] : '?'), kb = this.flask.querySelector('kbd')!; if (kb.textContent !== hk) kb.textContent = hk;
     this.look.classList.toggle('hide', g.mode !== 'play' || g.noLock || !!document.pointerLockElement);
     this.shown += (g.save.embers - this.shown) * Math.min(1, dt * 8); if (Math.abs(this.shown - g.save.embers) < 1) this.shown = g.save.embers; this.embers.textContent = String(Math.round(this.shown));
-    if (p.hp < this.lastHp - 1) this.hurt = 1; this.lastHp = p.hp; this.hurt = Math.max(0, this.hurt - dt * 1.8); this.vig.style.opacity = String(Math.max(this.hurt * 0.6, p.hp < p.maxHp * 0.25 && !p.dead ? 0.35 : 0));
+    if (p.hp < this.lastHp - 1) this.hurt = 1; this.lastHp = p.hp; this.hurt = Math.max(0, this.hurt - dt * 1.8); this.vig.classList.toggle('poison', p.poison > 0); this.vig.style.opacity = String(p.poison > 0 ? 0.55 + this.hurt * 0.3 : Math.max(this.hurt * 0.6, p.hp < p.maxHp * 0.25 && !p.dead ? 0.35 : 0));
     const b = g.boss, bo = !!b && b.awake; this.boss.classList.toggle('hide', !bo);
     if (bo) { this.boss.querySelector('h3')!.textContent = b!.def.boss!.title; this.set(this.boss, '.hp', b!.hp / b!.def.hp); this.set(this.boss, '.po', b!.posture / b!.def.posture); this.marks(this.boss, b!.marks); }
     const L = g.lock, lp = L && this.project(L.center(new THREE.Vector3())); this.lockEl.classList.toggle('hide', !lp || L!.state === 'broken'); if (lp) this.lockEl.style.translate = `${lp[0]}px ${lp[1]}px`;
@@ -95,7 +95,7 @@ export class UI {
   /** 依目前鍵位產生操作說明 */
   private keyHelp() {
     const k = this.g.input.keys, j = (a: Action) => k[a].map(keyName).join(' / ') || '未設定';
-    if (this.g.fps) return ([[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], ['滑鼠', '瞄準'], [j('light'), '射擊'], [j('heavy'), '按住開鏡'], [j('guard'), '換彈'], ['開鏡時滾輪 / V / 側鍵', '倍鏡調倍率'], [j('roll'), '衝刺'], [j('jump'), '跳躍'], [j('heal'), '回復'], [j('interact'), '互動'], [j('menu'), '角色與配件'], ['Esc', '選單']] as [string, string][]).map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
+    if (this.g.fps) return ([[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], ['滑鼠', '瞄準'], [j('light'), '射擊'], [j('heavy'), '按住開鏡'], [j('guard'), '換彈'], ['開鏡時滾輪 / V / 側鍵', '倍鏡調倍率'], [j('roll'), '衝刺'], [`衝刺中 ${j('slide')}`, '滑鏟，可同時射擊'], [j('jump'), '跳躍'], [j('heal'), '回復'], [j('interact'), '互動'], [j('menu'), '角色與配件'], ['Esc', '選單']] as [string, string][]).map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
     const rows: [string, string][] = [[(['forward', 'left', 'back', 'right'] as Action[]).map((a) => keyName(k[a][0] ?? '?')).join(' '), '移動'], [`滑鼠 / ${keyName(k.camLeft[0] ?? '?')} ${keyName(k.camRight[0] ?? '?')}`, '視角，鎖定時換目標'], ...ACTIONS.slice(0, 9).map(([a, t]): [string, string] => [j(a), t]), ['Esc', '選單／離開']];
     return rows.map(([a, t]) => `<span><kbd>${a}</kbd>${t}</span>`).join('');
   }

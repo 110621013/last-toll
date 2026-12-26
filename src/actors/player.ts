@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER as P, type PlayerAttack, type PlayerAttackName, statsOf } from '../config';
+import { PLAYER as P, SLIDE, type PlayerAttack, type PlayerAttackName, statsOf } from '../config';
 import { SPECIAL, WEAPONS, bonus, equipped, type WeaponDef, type WeaponId } from '../weapons';
 import { angDiff, clamp, damp, turn } from '../core/math';
 import { FPS } from '../core/save';
@@ -30,6 +30,12 @@ export class Player {
   grounded = true; guarding = false; sprinting = false;
   /** 濕重剩餘秒數：不能翻滾和衝刺，跑步變慢 */
   soaked = 0;
+  /** 泡在毒水裡，給介面顯示用（剩餘秒數） */
+  poison = 0;
+  /** 衝到耐力見底後要放開按鍵再按一次才能再衝，按著不放只會走路並回復耐力 */
+  private winded = false;
+  private slideT = 0; private slideRest = 0; private slideDir = new THREE.Vector3();
+  get sliding() { return this.slideT > 0; }
   private guardT = 0; private guardFlash = 0; private counterT = 0;
   private stamDelay = 0; private postDelay = 0;
   private atk?: PlayerAttack; private atkName: PlayerAttackName = 'light1'; private combo = 0; private comboT = 0; private hits = new Set<Enemy>();
@@ -61,11 +67,11 @@ export class Player {
     this.applyStats();
     this.pos.set(x, this.g.world.grid.heightAt(x, z), z); this.safe.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.hp = this.maxHp; this.stamina = this.maxStamina; this.posture = 0; this.flasks = this.maxFlasks;
-    this.set('move'); this.grounded = true; this.invuln = 1; this.soaked = 0; this.heat = this.edge = 0;
+    this.set('move'); this.grounded = true; this.invuln = 1; this.soaked = this.poison = 0; this.winded = false; this.heat = this.edge = 0;
   }
   /** 喝藥進度 0～1，沒在喝是 -1 */
   get sip() { return this.state === 'heal' ? Math.min(1, this.t / 1.05) : -1; }
-  private set(s: State) { if (s !== 'heal') this.rig.sipping(-1); this.state = s; this.t = 0; this.chargeT = 0; this.rig.shiver = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; } }
+  private set(s: State) { if (s !== 'heal') this.rig.sipping(-1); this.state = s; this.t = 0; this.chargeT = 0; this.rig.shiver = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; this.slideT = 0; } }
   private spend(v: number) { this.stamina = Math.max(-15, this.stamina - v); this.stamDelay = P.staminaDelay; }
 
   private wish() {
@@ -79,6 +85,8 @@ export class Player {
 
   update(dt: number) {
     const g = this.g, i = g.input;
+    if (!i.held('roll')) this.winded = false; else if (this.stamina <= 0) this.winded = true;
+    this.poison -= dt; this.slideRest -= dt;
     this.t += dt; this.invuln -= dt; if (this.soaked > 0) { this.soaked -= dt; if (Math.random() < dt * 14) g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 1, 0x9fe0e8, 0.5, 0.1, 0.5); } this.guardFlash -= dt; this.counterT -= dt; this.comboT -= dt;
     if ((this.stamDelay -= dt) <= 0 && !this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + P.staminaRegen * (1 + this.bonus.regen) * dt * (this.guarding ? P.guardRegenMul : 1));
     if (this.state !== 'broken' && (this.postDelay -= dt) <= 0) this.posture = Math.max(0, this.posture - P.postureRegen * dt * (this.guarding ? 0.6 : 1));
@@ -98,11 +106,19 @@ export class Player {
         const was = this.guarding;
         this.guarding = !g.fps && i.held('guard') && this.grounded && this.stamina > -10;
         this.guardT = this.guarding ? (was ? this.guardT + dt : 0) : 99;
-        this.sprinting = i.held('roll') && (g.fps ? this.soaked <= 0 && !g.fps.shooting : this.rolled) && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
+        if (g.fps && this.sprinting && this.slideRest <= 0 && i.take('slide')) { this.slideT = SLIDE.time; this.slideDir.copy(w); this.spend(SLIDE.cost); g.audio.play('roll'); g.fx.burst(this.pos, 16, 0x9a8c70, 2.4, 0.14, 0.6); }
+        if (this.slideT > 0 && !this.grounded) this.slideT = 0;
+        this.sprinting = !this.winded && this.slideT <= 0 && i.held('roll') && (g.fps ? this.soaked <= 0 && !g.fps.shooting : this.rolled) && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
         if (!i.held('roll')) this.rolled = false;
         if (this.sprinting) { this.stamina -= P.sprintCost * dt; this.stamDelay = 0.3; }
         const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run * Math.max(0.4, this.push) * (this.soaked > 0 ? 0.62 : 1) * (g.fps && !this.sprinting ? g.fps.pace : 1), k = damp(this.grounded ? 14 : 2.5, dt);
         slide(this.vel.x + (w.x * max - this.vel.x) * k, this.vel.z + (w.z * max - this.vel.z) * k);
+        if (this.slideT > 0) {
+          // 滑鏟：方向可以稍微修正，速度一路遞減
+          if (w.lengthSq()) this.slideDir.lerp(w, damp(1.6, dt)).normalize();
+          const k = this.slideT / SLIDE.time, v = SLIDE.to + (SLIDE.from - SLIDE.to) * k; slide(this.slideDir.x * v, this.slideDir.z * v); if (Math.random() < dt * 40) g.fx.burst(this.pos, 1, 0x9a8c70, 1.2, 0.12, 0.45);
+          if ((this.slideT -= dt) <= 0) this.slideRest = SLIDE.rest;
+        }
         speed = Math.hypot(this.vel.x, this.vel.z);
         if (lock && !this.sprinting) {
           face(12);
@@ -110,7 +126,7 @@ export class Player {
         } else if (w.lengthSq()) this.yaw = turn(this.yaw, Math.atan2(w.x, w.z), dt * 13);
         const pose = !this.grounded ? POSES.jump : this.guardFlash > 0 && this.weapon.shield ? POSES.guardHit : this.guarding ? (this.weapon.shield ? GUARD : GUARD2) : {};
         this.rig.pose(pose, dt, this.guarding ? 22 : 13, this.grounded ? speed : 0, fwd, side);
-        if (this.grounded && speed > 0.5 && (this.stepT += speed * dt) > (this.sprinting ? 2.3 : 1.75)) { this.stepT = 0; g.audio.play('step', this.sprinting ? 1.6 : 1); }
+        if (this.grounded && this.slideT <= 0 && speed > 0.5 && (this.stepT += speed * dt) > (this.sprinting ? 2.3 : 1.75)) { this.stepT = 0; g.audio.play('step', this.sprinting ? 1.6 : 1); }
         break;
       }
       case 'roll': {

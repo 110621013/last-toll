@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAYER } from '../config';
 import { clamp, damp, lerp, rand } from '../core/math';
+import { CELL } from '../world/grid';
 import type { Game } from '../game';
 import type { Enemy } from '../actors/enemy';
 import { paint } from '../actors/rig';
@@ -107,6 +108,8 @@ export class Fps {
   next(d = 1) { const l = ownedGuns(this.g.save); this.swap(l[(l.indexOf(this.id) + d + l.length) % l.length]); }
   /** 一趟只帶一把，只有標題和鐘火會呼叫 */
   swap(id: GunId) { if (id === this.id || !ownsGun(this.g.save, id)) return; this.id = id; this.zoom = 1; this.cd = 0; this.cutIn = false; this.refit(); this.reloadT = 0; this.drawT = this.def.draw; this.shots = 0; this.g.settings.gun = id; this.g.saveSettings(); this.g.audio.play('bolt', 0.7); }
+  /** 換完彈有幾發：膛內還有一發就是彈匣加一。M249 是開膛待擊，膛內平常沒有子彈 */
+  private get full() { return this.mod.mag + (this.dry || this.def.open ? 0 : 1); }
   private reload() { if (this.busy || this.ammo[this.id] >= this.mod.mag) return; this.reloadT = this.def.shell ? this.shellTime + 0.25 : (this.dry = this.ammo[this.id] <= 0) ? this.reloadTime : this.quickTime; if (this.def.shell) this.dry = this.ammo[this.id] <= 0; this.filled = false; this.stage = 0; }
 
   /** 想開槍或開鏡時不能衝刺，跑步會自動停下來 */
@@ -119,11 +122,11 @@ export class Fps {
     if (this.reloadT > 0 && !p.dead && D.shell) {
       // 逐顆裝：裝到一半重新按下射擊就停手，已經裝進去的照算
       this.reloadT -= dt; if (this.ammo[this.id] > 0 && i.peek('light')) { this.reloadT = 0; this.cd = 0.2; this.cutIn = true; i.take('light'); if (this.dry) { this.pumpT = 0; g.audio.play('pump'); } else this.cd = 0.08; }
-      else if (this.reloadT <= 0) { this.ammo[this.id]++; g.audio.play('shellIn'); if (this.ammo[this.id] < this.mod.mag) this.reloadT = this.shellTime; else { this.reloadT = 0; if (this.dry) { this.cd = 0.4; this.pumpT = 0; g.audio.play('pump'); } else this.cd = 0.12; } }
+      else if (this.reloadT <= 0) { this.ammo[this.id]++; g.audio.play('shellIn'); if (this.ammo[this.id] < this.full) this.reloadT = this.shellTime; else { this.reloadT = 0; if (this.dry) { this.cd = 0.4; this.pumpT = 0; g.audio.play('pump'); } else this.cd = 0.12; } }
     } else if (this.reloadT > 0 && !p.dead) {
       this.reloadT -= dt; const u = (this.dry ? 1 : QUICK) - this.reloadT / this.reloadTime, at = [[0.18, 'magOut'], [0.55, 'magIn'], [0.8, 'bolt']] as const;
       if (this.stage < (this.dry ? 3 : 2) && u >= at[this.stage][0]) { g.audio.play(at[this.stage][1]); this.stage++; }
-      if (!this.filled && u >= 0.6) { this.filled = true; this.ammo[this.id] = this.mod.mag; }
+      if (!this.filled && u >= 0.6) { this.filled = true; this.ammo[this.id] = this.full; }
     }
     const aim = able && !this.busy && i.held('heavy'); this.ads += (+aim - this.ads) * damp(aim ? BARE.ads * this.mod.ads : 15, dt); i.take('heavy');
     const want = (this.cutIn && this.cd <= 0) || (D.semi ? i.peek('light') : i.held('light') || i.peek('light')); if (this.cd <= 0) this.cutIn = false;
@@ -167,7 +170,8 @@ export class Fps {
   /** 射線先碰到的牆或擺設，以及在那之前的所有敵人（由近到遠） */
   private cast(o: THREE.Vector3, d: THREE.Vector3) {
     const g = this.g, grid = g.world.grid; let wall = 90; const p = V();
-    for (let t = 0.2; t < 90; t += 0.2) { p.copy(o).addScaledVector(d, t); if (grid.visualAt(p.x, p.z) > p.y) { let a = t - 0.2, b = t; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; p.copy(o).addScaledVector(d, m); if (grid.visualAt(p.x, p.z) > p.y) b = m; else a = m; } wall = a; break; } }
+    const shut = () => grid.visualAt(p.x, p.z) > p.y || (grid.blocked.size > 0 && p.y < grid.visualAt(p.x, p.z) + 6 && grid.blocked.has(grid.idx(Math.floor(p.x / CELL), Math.floor(p.z / CELL))));
+    for (let t = 0.2; t < 90; t += 0.2) { p.copy(o).addScaledVector(d, t); if (shut()) { let a = t - 0.2, b = t; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; p.copy(o).addScaledVector(d, m); if (shut()) b = m; else a = m; } wall = a; break; } }
     // 柱子、石像之類的擺設也擋子彈
     let prop = false; for (const s of grid.solids) { if (!s.h) continue; const y = grid.visualAt(s.x, s.z), t = this.capsule(o, d, V().set(s.x, y, s.z), V().set(s.x, y + s.h, s.z), s.r * 0.85); if (t !== null && t < wall) { wall = t; prop = true; } }
     const hits: { e: Enemy; t: number; head: boolean }[] = []; for (const e of g.enemies) { if (!e.alive || e.hidden) continue; const h = this.hitbox(e, o, d); if (h && h.t < wall) hits.push({ e, ...h }); }

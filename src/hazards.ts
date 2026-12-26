@@ -41,7 +41,7 @@ export class GroundTell {
 
 /** 會傷害玩家的場上物件：投射物、震波（要跳）、地面法陣（要離開） */
 export class Hazards {
-  private shots: Shot[] = []; private waves: Wave[] = []; private zones: Zone[] = []; private ghosts: Ghost[] = [];
+  private shots: Shot[] = []; private waves: Wave[] = []; private zones: Zone[] = []; /** 火圈疊在一起時只燒一份 */ private burnT = 0; private ghosts: Ghost[] = [];
   private chimes: { o: THREE.Mesh<THREE.TorusGeometry, THREE.Material>; v: THREE.Vector3; life: number; hit: (e: Enemy) => boolean }[] = [];
   constructor(private g: Game) {}
   /** 玩家的鐘波：飛到第一個敵人為止。hit 回傳 false 代表穿過去 */
@@ -127,9 +127,9 @@ export class Hazards {
       const lob = s.kind === 'stone' || s.kind === 'glob'; if (lob) { s.v.y -= LOB_G * dt; s.o.children[0].rotation.x += dt * 7; }
       s.o.position.addScaledVector(s.v, dt); s.o.rotation.y = Math.atan2(s.v.x, s.v.z);
       const o = s.o.position; if (s.kind !== 'arrow' && s.kind !== 'bolt' && Math.random() < dt * 40) g.fx.burst(o, 1, s.kind === 'orb' || s.kind === 'tide' || s.kind === 'glob' ? 0x7fb0ff : 0xff8a3c, 0.5, 0.12, 0.4);
-      let dead = s.life <= 0 || g.world.grid.visualAt(o.x, o.z) > o.y + 0.1;
+      let dead = s.life <= 0 || g.world.grid.stops(o.x, o.y, o.z);
       if (s.back) { for (const e of g.enemies) if (e.alive && Math.hypot(e.pos.x - o.x, e.pos.z - o.z) < e.radius + 0.5) { e.receive(s.dmg * 1.6, 30, o.x, o.z, 2); g.audio.play('hit'); dead = true; } }
-      else if (Math.hypot(o.x - p.pos.x, o.z - p.pos.z) < s.r + 0.3 && (s.kind === 'tide' ? p.pos.y - o.y < 0.4 : Math.abs(o.y - c.y) < (s.kind === 'blade' ? 0.7 : 1))) {
+      else if (!dead && Math.hypot(o.x - p.pos.x, o.z - p.pos.z) < s.r + 0.3 && (s.kind === 'tide' ? p.pos.y - o.y < 0.4 : Math.abs(o.y - c.y) < (s.kind === 'blade' ? 0.7 : 1))) {
         const r = p.receive({ dmg: s.dmg, posture: s.post, stamina: s.stam, x: o.x - s.v.x, z: o.z - s.v.z, knock: 3 });
         if (r === 'perfect' && s.kind !== 'tide') { s.back = true; s.v.multiplyScalar(-1.5); s.homing = 0; s.life = 3; const e = s.from; if (e.alive) { const d = e.center(new THREE.Vector3()).sub(o).normalize(); s.v.copy(d.multiplyScalar(s.v.length())); } }
         else if (r !== 'miss') dead = true;
@@ -141,7 +141,7 @@ export class Hazards {
     });
     this.chimes = this.chimes.filter((s) => {
       s.life -= dt; const o = s.o.position; o.addScaledVector(s.v, dt); s.o.scale.addScalar(dt * 1.2); if (Math.random() < dt * 30) g.fx.burst(o, 1, 0xffd890, 0.4, 0.09, 0.3);
-      let dead = s.life <= 0 || g.world.grid.visualAt(o.x, o.z) > o.y + 0.1;
+      let dead = s.life <= 0 || g.world.grid.stops(o.x, o.y, o.z);
       if (!dead) for (const e of g.enemies) if (e.alive && !e.hidden && Math.hypot(e.pos.x - o.x, e.pos.z - o.z) < e.radius + 0.45 && o.y > e.pos.y - 0.4 && o.y < e.pos.y + e.rig.height + 0.5 && s.hit(e)) { dead = true; break; }
       if (dead) { g.fx.burst(o, 10, 0xffd890, 2.5, 0.08, 0.3); this.kill(s.o); }
       return !dead;
@@ -152,6 +152,7 @@ export class Hazards {
       if (!w.hit && w.wait <= 0 && Math.abs(d - w.r) < 0.45 && Math.abs(p.pos.y - w.y) < 0.45) { const r = p.receive({ dmg: w.dmg, posture: 26, stamina: 26, x: w.x, z: w.z, knock: 5 }); w.hit = true; void r; }
       if (w.r < w.max) return true; this.kill(w.m); return false;
     });
+    this.burnT -= dt;
     this.zones = this.zones.filter((z) => {
       z.t += dt; const u = Math.min(1, z.t / z.delay); z.m.children[1].scale.setScalar(Math.max(0.01, u));
       if (!z.done && u >= 1) {
@@ -161,7 +162,7 @@ export class Hazards {
       if (z.done && z.linger > 0) {
         z.linger -= dt; z.tick -= dt; const [ring, fill] = z.m.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]; fill.material.opacity = Math.min(0.6, z.linger) * (0.8 + Math.sin(z.t * 9) * 0.2); ring.material.opacity = Math.min(0.5, z.linger);
         if (Math.random() < dt * 14) g.fx.burst(new THREE.Vector3(z.x + (Math.random() - 0.5) * z.r * 1.6, z.m.position.y, z.z + (Math.random() - 0.5) * z.r * 1.6), 1, z.c, 0.4, 0.16, 0.8, 1.2);
-        if (z.tick <= 0 && p.grounded && Math.hypot(p.pos.x - z.x, p.pos.z - z.z) < z.r && !p.dead && p.state !== 'roll') { z.tick = 0.5; p.hurt(7 * g.diff.dmg * g.foe.dmg); g.audio.play('hurt', 0.5); p.rig.flash(0xff6030, 0.1); }
+        if (z.tick <= 0 && this.burnT <= 0 && p.grounded && Math.hypot(p.pos.x - z.x, p.pos.z - z.z) < z.r && !p.dead && p.state !== 'roll') { z.tick = this.burnT = 0.5; p.hurt(7 * g.diff.dmg * g.foe.dmg); g.audio.play('hurt', 0.5); p.rig.flash(0xff6030, 0.1); }
         return true;
       }
       if (z.t < z.delay + 0.15) return true; this.kill(z.m); return false;

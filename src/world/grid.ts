@@ -93,6 +93,18 @@ export class Grid {
     return hit;
   }
 
+  /** 投射物在這個位置會不會撞到東西：地形、關著的閘門、柱子箱子等擺設 */
+  stops(x: number, y: number, z: number): boolean {
+    if (this.visualAt(x, z) > y + 0.1 || this.blocked.has(this.idx(Math.floor(x / CELL), Math.floor(z / CELL)))) return true;
+    for (const s of this.solids) if (s.h && Math.abs(x - s.x) < s.r && Math.abs(z - s.z) < s.r && Math.hypot(x - s.x, z - s.z) < s.r * 0.85 && y < this.visualAt(s.x, s.z) + s.h) return true;
+    return false;
+  }
+  /** 一塊區域裡最常見的可站立高度，不會被中間的矮牆或石台影響 */
+  groundOf(x: number, z: number, w: number, d: number): number {
+    const n = new Map<number, number>();
+    for (let i = x; i < x + w; i++) for (let j = z; j < z + d; j++) { const h = this.heightAt((i + 0.5) * CELL, (j + 0.5) * CELL); if (h < 900 && h > PIT_Y) n.set(h, (n.get(h) ?? 0) + 1); }
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? this.visualAt((x + w / 2) * CELL, (z + d / 2) * CELL);
+  }
   /** 兩點間是否沒有牆擋住視線 */
   sight(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
     const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.6);

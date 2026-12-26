@@ -37,6 +37,18 @@ export const DIFFICULTY = {
 } as const;
 export type Difficulty = keyof typeof DIFFICULTY;
 
+/** 一般模式的小怪傷害：每關的倍率，以及個別調整。射擊模式不套用。目標是普通玩家每關死幾次才走到頭目，用 e2e/deaths.py 量 */
+export const MOB_DMG = [1.2, 1.1, 0.95, 0.9, 0.5, 0.5];
+export const MOB_DMG_OF: Record<string, number> = { slag: 0.6, slaglet: 0.6 };
+
+/** 一般模式的敵人血量與架式倍率，招式表的數字不動。使用者要求戰鬥時間至少是原本的兩倍 */
+export const SOUL_HP = { mob: 2, boss: 1.5 };
+/** 個別調整 [血量, 架式]，沒列的小怪是 [2, 1.6]、頭目是 [1.5, 1.25]。同樣倍率打起來差很多：有殼的靠架式、會分裂的靠數量 */
+export const SOUL_HP_OF: Record<string, [number, number]> = { husk: [2.8, 1.6], knight: [2.3, 1.6], acolyte: [3.2, 1.6], crab: [1.6, 1.15], slag: [3.1, 1.8], slaglet: [2.4, 1.6], gravedigger: [1.9, 1.35], helga: [1.95, 1.4], nameless: [1.25, 1.1] };
+
+/** 射擊模式的滑鏟：衝刺中按下，朝移動方向滑出去，途中可以開槍、換彈、跳起 */
+export const SLIDE = { time: 0.85, from: 12, to: 4.2, cost: 14, rest: 0.45 };
+
 /** 玩家的成長，一般與射擊模式共用。每點能力的加成，以及每顆磨刃石的攻擊倍率 */
 export const GROWTH = { vig: 9, end: 5, str: 0.05, stone: 0.08, heal: 2 };
 /** 遞減：前 10 點全額，11～20 點一半，之後四分之一。等級可以一直升，但不會強到沒有挑戰 */
@@ -52,7 +64,7 @@ export const KEY_TURN = 2.3;
 /** 預設鍵位（KeyboardEvent.code，滑鼠為 Mouse0～4；3 是側鍵靠後、4 是側鍵靠前）。玩家可在設定裡改，每個動作最多兩個鍵 */
 export const KEYS = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  roll: ['ShiftLeft'], jump: ['Space'], guard: ['KeyE', 'Mouse3'],
+  roll: ['ShiftLeft'], slide: ['KeyC'], jump: ['Space'], guard: ['KeyE', 'Mouse3'],
   lock: ['Mouse1', 'KeyQ'], heal: ['KeyR'], interact: ['KeyF'],
   light: ['Mouse0', 'KeyJ'], heavy: ['Mouse2', 'KeyK'],
   menu: ['Tab'],

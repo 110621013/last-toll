@@ -14,7 +14,7 @@ def f(pg):
         // 三個鐘火都能坐、會記住、死後從那裡醒來
         g.enemies.forEach(e=>{if(!e.isBoss)e.dispose()});g.enemies=g.enemies.filter(e=>e.isBoss);let good=true;g.world.b.camps.forEach((c,n)=>{stand(c.x,c.z+1.5);adv(.2);g.input.sim('interact');adv(.1);if(g.save.fire?.[lv]!==n)good=false;g.resume();adv(.2);g.respawn();if(Math.hypot(P.pos.x-c.x,P.pos.z-c.z-1.6)>.5)good=false;g.enemies.forEach(e=>{if(!e.isBoss)e.dispose()});g.enemies=g.enemies.filter(e=>e.isBoss)});T(`L${lv+1} 三個鐘火`,good);
         const kinds=new Set(g.world.b.traps.map(t=>t.kind));for(const k of kinds){const t=g.world.b.traps.find(t=>t.kind===k),x=(t.x+t.w/2)*2,z=(t.z+t.d/2)*2;stand(x,z);let hits=0,soak=0,died=0,lead=[],flash=-1;const h0=P.hp;adv(k==='tide'?24:14,()=>{if(P.dead){died++;return}if(k!=='fade'){if(P.hp<h0)hits++;P.hp=h0;P.pos.x=x;P.pos.z=z;P.posture=0;if(P.state==='broken'||P.state==='stagger')P.stand()}if(P.soaked>0)soak++});
-          T(`L${lv+1} ${k} 站著不動會中`,k==='fade'?died>0:k==='tide'?soak>100&&hits>3:hits>0&&hits<40,`中 ${hits} 濕 ${soak} 摔 ${died>0}`);if(P.dead){g.save.fire={};g.load(lv)}}
+          T(`L${lv+1} ${k} 站著不動會中`,k==='fade'?died>0:k==='tide'?soak===0&&hits>3:hits>0&&hits<40,`中 ${hits} 濕 ${soak} 摔 ${died>0}`);if(P.dead){g.save.fire={};g.load(lv)}}
       }
       // 伏兵：埋著時打不到也看不到血條，靠近才爬出來
       g.save.level=0;g.load(0);const e=g.enemies.find(e=>e.spawn.buried);stand(e.pos.x+9,e.pos.z);adv(1);const h=e.hidden;stand(e.pos.x+2.5,e.pos.z);adv(1.4);T('伏兵靠近才出來',h&&!e.hidden&&e.awake,e.state);

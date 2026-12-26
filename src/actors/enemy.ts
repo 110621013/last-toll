@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER } from '../config';
+import { PLAYER, MOB_DMG_OF, SOUL_HP, SOUL_HP_OF } from '../config';
 import { angDiff, clamp, damp, rand, turn } from '../core/math';
 import type { Game } from '../game';
 import type { Spawn } from '../levels/builder';
@@ -32,7 +32,10 @@ export class Enemy {
   private stepT = 0; private moveSpeed = 0; private fwd = 1; private side = 0; private spin = 0; private lost = 0;
 
   constructor(private g: Game, readonly spawn: Spawn) {
-    this.def = ENEMIES[spawn.type]; const own = g.fps && FPS_MOVES[spawn.type]; if (own) this.def = { ...this.def, attacks: own }; if (spawn.buried) this.def = { ...this.def, special: 'ambush', aggro: 4.4 }; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
+    this.def = ENEMIES[spawn.type]; const own = g.fps && FPS_MOVES[spawn.type]; if (own) this.def = { ...this.def, attacks: own };
+    if (!g.fps && !this.def.boss) { const m = g.mobDmg[g.save.level] * (MOB_DMG_OF[spawn.type] ?? 1); if (m !== 1) this.def = { ...this.def, attacks: Object.fromEntries(Object.entries(this.def.attacks).map(([n, a]) => [n, { ...a, dmg: Math.round(a.dmg * m) }])) }; }
+    if (!g.fps) { const [h, q] = SOUL_HP_OF[spawn.type] ?? (this.def.boss ? [SOUL_HP.boss, 1.25] : [SOUL_HP.mob, 1.6]); this.def = { ...this.def, hp: Math.round(this.def.hp * h), posture: Math.round(this.def.posture * q) }; }
+    if (spawn.buried) this.def = { ...this.def, special: 'ambush', aggro: 4.4 }; this.rig = this.def.body ? new Creature(this.def.body, this.def.bodyScale ?? 1) : new Rig(this.def.look);
     this.pos.set(spawn.x, g.world.grid.heightAt(spawn.x, spawn.z), spawn.z);
     this.home = this.pos.clone(); this.yaw = this.homeYaw = spawn.yaw;
     this.hp = this.def.hp; this.radius = this.def.body ? { crab: 0.85, jelly: 0.45, slag: 0.6, pourer: 0.8, chime: 0.6 }[this.def.body] * (this.def.bodyScale ?? 1) : 0.4 * this.def.look.scale * Math.max(1, this.def.look.bulk);
@@ -48,6 +51,8 @@ export class Enemy {
   /** 鎖定點與血條位置 */
   center(out: THREE.Vector3, k = 0.62) { return out.set(this.pos.x, this.pos.y + this.rig.height * k, this.pos.z); }
 
+  /** 閃光之後、出手結束之前 */
+  get committed() { return this.state === 'attack' && this.t >= Math.max(this.windTime * 0.35, this.windTime - CUE) && this.t < this.windTime + (this.atk?.active ?? 0); }
   /** 正在預備的近身招類型，給介面顯示用。震波與法陣由 Hazards 在該反應時提示 */
   get warning(): Tell | null { return this.state === 'attack' && this.atk && this.t < this.windTime && this.t > this.windTime * 0.3 && (this.atk.range > 0 || this.atk.stance) ? tellOf(this.atk) : this.stanceUp ? 'wait' : null; }
   private windTime = 0; private cued = false; private tells: { g: GroundTell; off: number; at?: THREE.Vector3 }[] = [];
@@ -79,7 +84,7 @@ export class Enemy {
     const g = this.g, c = this.center(new THREE.Vector3(), 0.6), R = 3.0; this.clearTells(); g.fx.burst(c, 90, 0xff6030, 8, 0.2, 0.7); g.fx.burst(c, 40, 0xffd080, 5, 0.14, 0.9); g.audio.play('slam'); g.cam.shake(0.35);
     this.hp = 0; this.set('dead'); this.rig.root.visible = false; g.onEnemyDeath(this);
     if (this.distP() < R && Math.abs(g.player.pos.y - this.pos.y) < 2) g.player.receive({ dmg: 34, posture: 36, stamina: 36, x: this.pos.x, z: this.pos.z, knock: 7, unblockable: true });
-    for (const e of g.enemies) if (e !== this && e.alive && e.pos.distanceTo(this.pos) < R + e.radius) e.receive(75, 60, this.pos.x, this.pos.z, 5, false, true);
+    for (const e of g.enemies) if (e !== this && e.alive && e.pos.distanceTo(this.pos) < R + e.radius) e.receive(75 * (g.fps ? 1 : SOUL_HP.mob), 60, this.pos.x, this.pos.z, 5, false, true);
   }
   /** 回傳 true 表示這一幀由特殊行為接管，不跑一般 AI */
   private special(dt: number, d: number): boolean {
@@ -374,7 +379,7 @@ export class Enemy {
 
   private release(a: EnemyAttack) {
     const g = this.g, p = g.player;
-    if (a.summon) { const S = a.summon; let have = g.enemies.filter((e) => e.alive && e.def === ENEMIES[S.type] && g.world.inArena(e.pos.x, e.pos.z)).length; for (let i = 0; i < S.n && have < S.max; i++, have++) { const an = this.angP() + (i - (S.n - 1) / 2) * 1.3, x = this.pos.x + Math.sin(an) * 3.2, z = this.pos.z + Math.cos(an) * 3.2; if (g.world.inArena(x, z, 0.8)) { g.addEnemy({ type: S.type, x, z, yaw: this.yaw }); g.fx.burst(new THREE.Vector3(x, this.pos.y + 0.5, z), 40, this.def.look.eye ?? 0xffc060, 4, 0.15, 0.8, 1.5); } } g.audio.play('roar', 0.5); }
+    if (a.summon) { const S = a.summon; let have = g.enemies.filter((e) => e.alive && e.spawn.type === S.type && g.world.inArena(e.pos.x, e.pos.z)).length; for (let i = 0; i < S.n && have < S.max; i++, have++) { const an = this.angP() + (i - (S.n - 1) / 2) * 1.3, x = this.pos.x + Math.sin(an) * 3.2, z = this.pos.z + Math.cos(an) * 3.2; if (g.world.inArena(x, z, 0.8)) { g.addEnemy({ type: S.type, x, z, yaw: this.yaw }); g.fx.burst(new THREE.Vector3(x, this.pos.y + 0.5, z), 40, this.def.look.eye ?? 0xffc060, 4, 0.15, 0.8, 1.5); } } g.audio.play('roar', 0.5); }
     if (a.shot) {
       const o = this.center(new THREE.Vector3(), 0.72), n = a.shot.n ?? 1;
       const base = this.angP(), d = Math.max(1, this.distP()), vy = (p.pos.y + 1.1 - o.y) / d;
@@ -442,7 +447,9 @@ export class Enemy {
     this.knock.addScaledVector(n, knock * (this.def.hyper ? 0.3 : 1.6));
     if (this.hp <= 0) { this.die(); return 'hit'; }
     if (crit) { this.posture = 0; this.set('stagger'); } else this.addPosture(posture);
-    if (!this.def.hyper && this.alive && this.state !== 'broken' && this.steady <= 0) {
+    // 一般模式：小怪閃光之後就下定決心出手，輕攻擊打不斷，只有重攻擊可以。逼玩家看到閃光要擋、要躲，不能一路按過去
+    const set = !g.fps && !heavy && !crit && this.state === 'attack' && this.committed;
+    if (!set && !this.def.hyper && this.alive && this.state !== 'broken' && this.steady <= 0) {
       const cut = this.state === 'attack' && this.t < this.windTime + this.atk!.active;
       this.set('stagger'); this.chained = false;
       // 站穩之後會有一段時間打不斷：重擊一次、輕擊兩次就觸發

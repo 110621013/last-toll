@@ -50,7 +50,10 @@ export class Input {
   }
   /** 套用鍵位，沒設定的動作用預設值 */
   bind(custom?: Partial<Bindings>) {
-    this.keys = { ...defaultKeys(), ...custom }; this.map.clear(); this.clear();
+    this.keys = { ...defaultKeys(), ...custom };
+    // 滑鏟是後來才加的：如果玩家早就把預設的 C 給了別的動作，就讓給那個動作
+    if (!custom?.slide) this.keys.slide = this.keys.slide.filter((k) => !Object.entries(this.keys).some(([a, ks]) => a !== 'slide' && ks.includes(k)));
+    this.map.clear(); this.clear();
     for (const [a, ks] of Object.entries(this.keys)) for (const k of ks) this.map.set(k, [...(this.map.get(k) ?? []), a as Action]);
   }
   private on(code: string) {

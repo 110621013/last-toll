@@ -6,7 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Enemy } from './actors/enemy';
 import { Player } from './actors/player';
 import { CameraRig } from './camera';
-import { DIFFICULTY, levelCost } from './config';
+import { crowd } from './fps/crowd';
+import { DIFFICULTY, levelCost, MOB_DMG } from './config';
 import { Audio } from './core/audio';
 import { Input } from './core/input';
 import { angDiff } from './core/math';
@@ -36,7 +37,7 @@ const ITEM = { shard: '鐘火瓶碎片：回復次數 +1', stone: '磨刃石：�
 export const BOSSES = LEVELS.map((d) => new LevelBuilder(d).boss.type as string);
 const EMBERS: ReadonlySet<string> = new Set(LEVELS.flatMap((d) => new LevelBuilder(d).items.filter((i) => i.kind === 'embers').map((i) => i.id)));
 /** 地圖拉長後小怪變三倍，餘燼打折，等級才不會衝得比頭目快太多 */
-const MOB_EMBERS = 0.5;
+const MOB_EMBERS = 0.5;  // 射擊模式的小怪又多一倍，再打對折，升級速度才不變
 /** 該從哪個鐘火醒來。沒坐過就一定是第一個，不從其他紀錄推測，不然新區域會被跳過 */
 export const campAt = (s: SaveData, b: LevelBuilder) => Math.min(Math.max(0, Math.floor(Number(s.fire?.[s.level])) || 0), b.camps.length - 1);
 /** 遊戲主體：模式切換、關卡載入、互動、每幀更新 */
@@ -133,7 +134,7 @@ export class Game {
   private respawn() {
     const b = this.world.b, dead = this.save.bosses.includes(b.boss.type);
     this.enemies.forEach((e) => e.dispose()); this.born = []; this.fx.clear(); this.hazards.clear(); this.lock = undefined; this.bossFight = false; this.audio.boss(false);
-    this.enemies = b.enemies.map((s) => new Enemy(this, s)); this.boss = undefined;
+    this.enemies = (this.fps ? crowd(b.grid, b.enemies) : b.enemies).map((s) => new Enemy(this, s)); this.boss = undefined;
     if (!dead) { this.boss = new Enemy(this, b.boss); this.enemies.push(this.boss); }
     this.fps?.refill(); this.world.lockArena(false); this.world.fog.visible = !dead; this.world.exit.visible = dead;
     const n = campAt(this.save, this.world.b), c = b.camps[n], s = n || (this.spawned && this.mode !== 'title') ? { x: c.x, z: c.z + 1.6 } : b.spawn; this.spawned++;
@@ -141,6 +142,8 @@ export class Game {
   }
 
   // ───── 戰鬥輔助 ─────
+  /** 一般模式各關的小怪傷害倍率 */
+  mobDmg = [...MOB_DMG];
   /** 周目的敵人倍率，載入存檔或調整後呼叫 tune 更新 */
   foe: Foe = { hp: 1, dmg: 1 };
   tune(f?: Foe) { if (f) { this.save.foe = f; writeSave(this.save); } this.foe = foeOf(this.save); }
@@ -155,7 +158,7 @@ export class Game {
   stop(t: number) { this.freeze = Math.max(this.freeze, t); }
   slow(t: number, k: number) { this.slowT = t; this.slowK = k; }
   onEnemyDeath(e: Enemy) {
-    this.save.embers += Math.round(e.def.embers * (e.isBoss ? 1 : MOB_EMBERS) * reward(this.foe) * (1 + this.player.bonus.embers)); this.audio.play('crit', 0.5);
+    this.save.embers += Math.round(e.def.embers * (e.isBoss ? 1 : this.fps ? MOB_EMBERS / 2 : MOB_EMBERS) * reward(this.foe) * (1 + this.player.bonus.embers)); this.audio.play('crit', 0.5);
     if (!e.isBoss) return;
     this.save.bosses.push(e.spawn.type); this.save.cleared = clearedOf(this.save); this.bossFight = false; this.audio.boss(false); this.hazards.clear(); this.world.lockArena(false); this.world.fog.visible = false; this.world.exit.visible = true; writeSave(this.save);
     if (this.fps) for (const q of this.enemies) if (q !== e && q.alive && this.world.inArena(q.pos.x, q.pos.z)) q.die();

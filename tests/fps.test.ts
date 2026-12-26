@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadSettings, newSave } from '../src/core/save';
 import { ENEMIES } from '../src/actors/defs';
+import { crowd } from '../src/fps/crowd';
 import { Input } from '../src/core/input';
 import { FPS_MOVES } from '../src/fps/bosses';
 import { CHESTS, CHEST_IDS, GUNS, GUN_IDS, gunIn, ownedGuns, ownsGun, rollChests, type GunId } from '../src/fps/guns';
@@ -86,4 +87,10 @@ describe('寶箱與新槍', () => {
       for (const c of b.chests) { expect(f[at(c)], c.id).toBeGreaterThan(0); for (const o of [...b.items, ...b.notes, ...b.enemies, b.bonfire, ...b.gates.map((k) => ({ x: k.lx, z: k.lz }))]) expect(Math.hypot(o.x - c.x, o.z - c.z), c.id).toBeGreaterThan(1.3); for (const s of g.solids) expect(Math.hypot(s.x - c.x, s.z - c.z), c.id).toBeGreaterThan(s.r + 0.6); g.blocked.add(at(c)); }
       const h = g.flow(b.spawn.x, b.spawn.z, 'player'); for (const o of [...b.items, ...b.notes, b.boss, ...b.gates.map((k) => ({ x: k.lx, z: k.lz }))]) expect(h[at(o)], d.id).toBeGreaterThanOrEqual(0); }
   });
+});
+
+it.each([0, 1, 2, 3, 4, 5])('第 %i 關射擊模式小怪剛好兩倍，而且都站在走得到的地面', (i) => {
+  const b = new LevelBuilder(LEVELS[i]), all = crowd(b.grid, b.enemies), more = all.slice(b.enemies.length); expect(all.length).toBe(b.enemies.length * 2);
+  more.forEach((s, n) => { const o = b.enemies[n], h = b.grid.heightAt(s.x, s.z); expect(s.type).toBe(o.type); expect(Math.abs(h - b.grid.heightAt(o.x, o.z)), `${s.type} ${s.x / 2},${s.z / 2}`).toBeLessThan(0.7); expect(Math.hypot(s.x - o.x, s.z - o.z)).toBeLessThan(7); });
+  expect(more.filter((s, n) => Math.hypot(s.x - b.enemies[n].x, s.z - b.enemies[n].z) < 0.5).length).toBe(0);
 });
