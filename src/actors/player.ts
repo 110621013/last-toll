@@ -1,0 +1,229 @@
+import * as THREE from 'three';
+import { PLAYER as P, PLAYER_ATTACKS, type PlayerAttack, type PlayerAttackName } from '../config';
+import { angDiff, clamp, damp, turn } from '../core/math';
+import type { Game } from '../game';
+import { PIT_Y } from '../world/grid';
+import { GUARD, POSES } from './poses';
+import { Rig } from './rig';
+import type { Enemy } from './enemy';
+
+export interface Hit { dmg: number; posture: number; stamina: number; x: number; z: number; knock: number; unblockable?: boolean }
+type State = 'move' | 'attack' | 'roll' | 'stagger' | 'broken' | 'heal' | 'dead' | 'riposte' | 'rest';
+
+export class Player {
+  rig = new Rig({ scale: 1, bulk: 1, skin: 0xb59a80, cloth: 0x33404a, armor: 0x8b929a, trim: 0xb08d4c, helm: 'hood', weapon: 'sword', shield: 'kite', cape: 0x4f2623 });
+  pos = new THREE.Vector3(); vel = new THREE.Vector3(); yaw = Math.PI;
+  hp = P.hp; stamina = P.stamina; posture = 0; flasks = P.flasks;
+  maxHp = P.hp; maxStamina = P.stamina; atkMul = 1; maxFlasks = P.flasks;
+  state: State = 'move'; t = 0;
+  grounded = true; guarding = false; sprinting = false;
+  private guardT = 0; private guardFlash = 0; private counterT = 0;
+  private stamDelay = 0; private postDelay = 0;
+  private atk?: PlayerAttack; private atkName: PlayerAttackName = 'light1'; private combo = 0; private comboT = 0; private hits = new Set<Enemy>();
+  private rollDir = new THREE.Vector3(); private rolled = false; private invuln = 0;
+  private stepT = 0; private airT = 0; private healed = false; private target?: Enemy; private fallFrom = 0;
+  private safe = new THREE.Vector3();
+
+  constructor(private g: Game) {}
+  get dead() { return this.state === 'dead'; }
+
+  applyStats() {
+    const s = this.g.save;
+    this.maxHp = P.hp + s.vig * 14; this.maxStamina = P.stamina + s.end * 8;
+    this.atkMul = 1 + s.str * 0.08 + s.stones * 0.15; this.maxFlasks = P.flasks + s.shards;
+  }
+  spawnAt(x: number, z: number, yaw: number) {
+    this.applyStats();
+    this.pos.set(x, this.g.world.grid.heightAt(x, z), z); this.safe.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = yaw;
+    this.hp = this.maxHp; this.stamina = this.maxStamina; this.posture = 0; this.flasks = this.maxFlasks;
+    this.set('move'); this.grounded = true; this.invuln = 1;
+  }
+  private set(s: State) { this.state = s; this.t = 0; if (s !== 'move') { this.guarding = false; this.sprinting = false; } }
+  private spend(v: number) { this.stamina = Math.max(-15, this.stamina - v); this.stamDelay = P.staminaDelay; }
+
+  private wish() {
+    const i = this.g.input, y = this.g.cam.yaw;
+    const f = +i.held('forward') - +i.held('back'), r = +i.held('right') - +i.held('left');
+    const v = new THREE.Vector3(Math.sin(y) * f - Math.cos(y) * r, 0, Math.cos(y) * f + Math.sin(y) * r);
+    return v.lengthSq() > 0 ? v.normalize() : v;
+  }
+
+  update(dt: number) {
+    const g = this.g, i = g.input;
+    this.t += dt; this.invuln -= dt; this.guardFlash -= dt; this.counterT -= dt; this.comboT -= dt;
+    if ((this.stamDelay -= dt) <= 0 && !this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + P.staminaRegen * dt * (this.guarding ? P.guardRegenMul : 1));
+    if (this.state !== 'broken' && (this.postDelay -= dt) <= 0) this.posture = Math.max(0, this.posture - P.postureRegen * dt * (this.guarding ? 0.6 : 1));
+    const w = this.wish(), lock = g.lock;
+    let speed = 0, fwd = 1, side = 0, tumble = 0;
+    const face = (rate: number) => { if (lock) this.yaw = turn(this.yaw, Math.atan2(lock.pos.x - this.pos.x, lock.pos.z - this.pos.z), rate * dt); else if (w.lengthSq()) this.yaw = turn(this.yaw, Math.atan2(w.x, w.z), rate * dt); };
+    const slide = (x: number, z: number) => { this.vel.x = x; this.vel.z = z; };
+
+    switch (this.state) {
+      case 'move': {
+        if (this.tryActions(w)) break;
+        const was = this.guarding;
+        this.guarding = i.held('guard') && this.grounded && this.stamina > -10;
+        this.guardT = this.guarding ? (was ? this.guardT + dt : 0) : 99;
+        this.sprinting = i.held('roll') && this.rolled && w.lengthSq() > 0 && !this.guarding && this.stamina > 0 && this.grounded;
+        if (!i.held('roll')) this.rolled = false;
+        if (this.sprinting) { this.stamina -= P.sprintCost * dt; this.stamDelay = 0.3; }
+        const max = this.guarding ? P.guardWalk : this.sprinting ? P.sprint : P.run, k = damp(this.grounded ? 14 : 2.5, dt);
+        slide(this.vel.x + (w.x * max - this.vel.x) * k, this.vel.z + (w.z * max - this.vel.z) * k);
+        speed = Math.hypot(this.vel.x, this.vel.z);
+        if (lock && !this.sprinting) {
+          face(12);
+          if (speed > 0.2) { const a = angDiff(this.yaw, Math.atan2(this.vel.x, this.vel.z)); fwd = Math.cos(a); side = Math.sin(a); }
+        } else if (w.lengthSq()) this.yaw = turn(this.yaw, Math.atan2(w.x, w.z), dt * 13);
+        const pose = !this.grounded ? POSES.jump : this.guardFlash > 0 ? POSES.guardHit : this.guarding ? GUARD : {};
+        this.rig.pose(pose, dt, this.guarding ? 22 : 13, this.grounded ? speed : 0, fwd, side);
+        if (this.grounded && speed > 0.5 && (this.stepT += speed * dt) > (this.sprinting ? 2.3 : 1.75)) { this.stepT = 0; g.audio.play('step', this.sprinting ? 1.6 : 1); }
+        break;
+      }
+      case 'roll': {
+        const u = this.t / P.rollTime, s = P.rollSpeed * (1 - u * u * 0.72);
+        slide(this.rollDir.x * s, this.rollDir.z * s);
+        this.yaw = turn(this.yaw, Math.atan2(this.rollDir.x, this.rollDir.z), dt * 25);
+        tumble = Math.min(1, u * 1.18) * Math.PI * 2;
+        this.rig.pose(u < 0.75 ? POSES.roll : {}, dt, 26, 0, 1, 0, tumble);
+        if (u >= 1) this.set('move');
+        else if (u > 0.78 && (i.peek('light') || i.peek('heavy'))) { this.set('move'); this.tryActions(w); }
+        break;
+      }
+      case 'attack': this.attack(dt, w, face, slide); break;
+      case 'riposte': {
+        const e = this.target!;
+        slide(0, 0); this.yaw = turn(this.yaw, Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z), dt * 18);
+        this.rig.swing('thrust', this.t, 0.4, 0.12, 0.6, dt);
+        if (this.t > 0.42 && !this.hits.has(e)) {
+          this.hits.add(e);
+          const c = e.center(new THREE.Vector3(), 0.5);
+          e.receive(115 * this.atkMul, 0, this.pos.x, this.pos.z, 4, true);
+          g.audio.play('crit'); g.cam.shake(0.45); g.stop(0.13); g.fx.burst(c, 60, 0xff5a30, 6, 0.1, 0.7); g.fx.burst(c, 30, 0xffe0a0, 8, 0.07, 0.4);
+        }
+        if (this.t > 1.1) this.set('move');
+        break;
+      }
+      case 'heal':
+        slide(w.x * 1.2, w.z * 1.2); face(6); this.rig.pose(POSES.heal, dt, 10, w.lengthSq() ? 1.2 : 0);
+        if (this.t > 0.55 && !this.healed) { this.healed = true; this.flasks--; this.hp = Math.min(this.maxHp, this.hp + P.healAmount + g.save.vig * 4); g.audio.play('heal'); g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 36, 0xffc860, 1.8, 0.09, 1.1, 1.6); }
+        if (this.t > 1.05) this.set('move');
+        break;
+      case 'stagger': slide(this.vel.x * (1 - damp(6, dt)), this.vel.z * (1 - damp(6, dt))); this.rig.pose(POSES.stagger, dt, 20); if (this.t > 0.42) this.set('move'); break;
+      case 'broken': slide(this.vel.x * (1 - damp(6, dt)), this.vel.z * (1 - damp(6, dt))); this.rig.pose(POSES.broken, dt, 11); if (this.t > 1.55) { this.posture = 0; this.set('move'); this.invuln = 0.35; } break;
+      case 'rest': slide(0, 0); this.rig.pose(POSES.rest, dt, 6); break;
+      case 'dead': slide(this.vel.x * (1 - damp(5, dt)), this.vel.z * (1 - damp(5, dt))); this.rig.pose(POSES.dead, dt, 7); break;
+    }
+    this.physics(dt);
+    this.rig.root.position.copy(this.pos); this.rig.root.rotation.y = this.yaw;
+  }
+
+  private tryActions(w: THREE.Vector3): boolean {
+    const g = this.g, i = g.input;
+    if (this.stamina > 0 && this.grounded && i.take('roll')) {
+      this.spend(P.rollCost); this.set('roll'); this.rolled = true;
+      if (w.lengthSq()) this.rollDir.copy(w); else this.rollDir.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).negate();
+      g.audio.play('roll'); g.fx.burst(this.pos, 8, 0x9a8c70, 1.5, 0.12, 0.5); return true;
+    }
+    if (this.stamina > 0 && this.grounded && i.take('jump')) {
+      this.spend(P.jumpCost); this.vel.y = P.jumpSpeed; this.grounded = false; this.airT = 0; this.fallFrom = this.pos.y; this.guarding = false;
+      if (this.state !== 'move') this.set('move');
+      g.audio.play('jump'); return true;
+    }
+    if (this.stamina > 0 && (i.peek('light') || i.peek('heavy'))) {
+      const heavy = i.peek('heavy'); i.take('light'); i.take('heavy');
+      const e = g.nearestBroken(this.pos, 3.2);
+      if (e && this.grounded) { this.target = e; this.hits.clear(); this.set('riposte'); this.invuln = 1.2; return true; }
+      if (!this.grounded) this.begin('jump');
+      else if (heavy) this.begin(this.counterT > 0 ? 'counter' : 'heavy');
+      else if (this.sprinting) this.begin('dash');
+      else { const n = (['light1', 'light2', 'light3'] as const)[this.comboT > 0 ? this.combo % 3 : 0]; this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.begin(n); }
+      return true;
+    }
+    if (this.grounded && i.take('heal') && this.flasks > 0 && this.hp < this.maxHp) { this.healed = false; this.set('heal'); return true; }
+    return false;
+  }
+  private begin(n: PlayerAttackName) { this.atkName = n; this.atk = PLAYER_ATTACKS[n]; this.set('attack'); this.hits.clear(); this.spend(this.atk.cost); this.counterT = 0; }
+
+  private attack(dt: number, w: THREE.Vector3, face: (r: number) => void, slide: (x: number, z: number) => void) {
+    const g = this.g, a = this.atk!, t = this.t;
+    this.rig.swing(a.swing, t, a.wind, a.active, a.recover, dt);
+    if (t < a.wind) { face(12); if (this.grounded) slide(this.vel.x * (1 - damp(12, dt)), this.vel.z * (1 - damp(12, dt))); if (t + dt >= a.wind) g.audio.play(a.dmg > 28 ? 'heavy' : 'swing'); }
+    else if (t < a.wind + a.active) {
+      // 鎖定太近時少衝一點，避免穿過敵人
+      const near = g.lock ? clamp(Math.hypot(g.lock.pos.x - this.pos.x, g.lock.pos.z - this.pos.z) - g.lock.radius - 0.9, 0, a.lunge) : a.lunge;
+      if (this.grounded) slide(Math.sin(this.yaw) * near / a.active, Math.cos(this.yaw) * near / a.active);
+      this.rig.root.updateMatrixWorld(true); g.fx.trail(this, this.rig, this.atkName === 'counter' ? 0xffc060 : 0xe8eef5);
+      for (const e of g.enemies) {
+        if (this.hits.has(e) || !e.alive) continue;
+        const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz), dy = e.pos.y - this.pos.y;
+        if (d > a.range + e.radius || dy > 1.5 || dy < -2.6 - (this.grounded ? 0 : 1) || (d > e.radius + 0.7 && Math.abs(angDiff(this.yaw, Math.atan2(dx, dz))) > a.arc / 2)) continue;
+        this.hits.add(e);
+        const c = e.center(new THREE.Vector3(), 0.58); c.x -= (dx / (d || 1)) * e.radius; c.z -= (dz / (d || 1)) * e.radius;
+        const res = e.receive(a.dmg * this.atkMul, a.posture, this.pos.x, this.pos.z, a.knock);
+        if (res === 'hit') { g.audio.play('hit'); g.fx.burst(c, 16, 0xd8502c, 4, 0.08, 0.45); g.fx.burst(c, 8, 0xffe8c0, 6, 0.05, 0.25); g.stop(a.dmg > 28 ? 0.075 : 0.045); g.cam.shake(a.dmg > 28 ? 0.2 : 0.1); }
+        else if (res === 'guard') { g.stop(0.05); g.cam.shake(0.12); }
+      }
+    } else {
+      const u = (t - a.wind - a.active) / a.recover;
+      if (this.grounded) slide(this.vel.x * (1 - damp(14, dt)), this.vel.z * (1 - damp(14, dt)));
+      this.comboT = 0.5;
+      if (u > 0.38 && this.grounded && this.tryActions(w)) return;
+      if (u >= 1 || (u > 0.55 && (w.lengthSq() > 0 || g.input.held('guard')))) { this.set('move'); this.comboT = 0.5; }
+    }
+  }
+
+  private physics(dt: number) {
+    const g = this.g, grid = g.world.grid;
+    grid.move(this.pos, this.vel.x * dt, this.vel.z * dt, P.radius, false);
+    if (!this.dead) for (const e of g.enemies) {
+      if (!e.alive || e.state === 'dormant' || Math.abs(e.pos.y - this.pos.y) > 1.6) continue;
+      const dx = this.pos.x - e.pos.x, dz = this.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.radius + P.radius;
+      if (d < m && d > 1e-3 && !(this.state === 'roll' && !e.isBoss)) grid.move(this.pos, (dx / d) * (m - d), (dz / d) * (m - d), P.radius, false);
+    }
+    const ground = grid.heightAt(this.pos.x, this.pos.z);
+    if (this.grounded) {
+      if (this.pos.y - ground > 0.5) { this.grounded = false; this.vel.y = 0; this.airT = 0; this.fallFrom = this.pos.y; }
+      else { this.pos.y = ground > this.pos.y ? Math.min(ground, this.pos.y + 9 * dt) : ground; }
+    }
+    if (!this.grounded) {
+      this.airT += dt; this.vel.y -= P.gravity * dt; this.pos.y += this.vel.y * dt; this.fallFrom = Math.max(this.fallFrom, this.pos.y);
+      if (this.pos.y <= ground && this.vel.y <= 0) {
+        this.pos.y = ground; this.grounded = true; this.vel.y = 0;
+        const h = this.fallFrom - ground;
+        g.audio.play('land', h > 2.5 ? 1.6 : 0.8); if (h > 1.4) g.cam.shake(0.12);
+        if (h > 4.5 && !this.dead) this.hurt((h - 4.5) * 22);
+      }
+      if (this.pos.y < Math.max(PIT_Y + 1, this.safe.y - 14) && !this.dead) { this.hp = 0; this.die(true); }
+    } else if (ground > PIT_Y) this.safe.copy(this.pos);
+  }
+
+  receive(h: Hit): 'miss' | 'hit' | 'blocked' | 'perfect' {
+    const g = this.g;
+    if (this.dead || this.invuln > 0 || this.state === 'riposte' || this.state === 'rest') return 'miss';
+    if (this.state === 'roll' && this.t > P.rollIFrame[0] && this.t < P.rollIFrame[1]) return 'miss';
+    const a = Math.atan2(h.x - this.pos.x, h.z - this.pos.z), front = Math.abs(angDiff(this.yaw, a)) < P.guardArc;
+    const sp = this.pos.clone().add(new THREE.Vector3(Math.sin(a) * 0.55, 1.2, Math.cos(a) * 0.55));
+    if (this.guarding && front && !h.unblockable) {
+      this.guardFlash = 0.16; this.counterT = P.counterWindow;
+      if (this.guardT < P.perfectGuard) {
+        g.audio.play('perfect'); g.fx.burst(sp, 40, 0xffd890, 7, 0.07, 0.45); g.stop(0.09); g.slow(0.35, 0.22); g.cam.shake(0.15); this.stamina = Math.min(this.maxStamina, this.stamina + 12);
+        this.posture = Math.max(0, this.posture - 15); return 'perfect';
+      }
+      this.spend(h.stamina); this.addPosture(h.posture * 0.55);
+      this.vel.set(-Math.sin(a) * h.knock * 0.8, this.vel.y, -Math.cos(a) * h.knock * 0.8);
+      g.audio.play('block'); g.fx.burst(sp, 16, 0xffe0b0, 5, 0.05, 0.3); g.cam.shake(0.14); g.stop(0.03);
+      if (this.stamina <= -10) this.breakGuard();
+      return 'blocked';
+    }
+    this.hurt(h.dmg); g.audio.play('hurt'); g.cam.shake(0.32); g.stop(0.06); g.fx.burst(sp, 22, 0xc03020, 4, 0.09, 0.5); this.rig.flash(0xff4030, 0.15);
+    this.vel.set(-Math.sin(a) * h.knock, this.vel.y, -Math.cos(a) * h.knock);
+    if (!this.dead) { if (this.state !== 'broken') { this.set('stagger'); this.addPosture(h.posture); } this.invuln = Math.max(this.invuln, 0.3); }
+    return 'hit';
+  }
+  private addPosture(v: number) { this.posture += v; this.postDelay = P.postureDelay; if (this.posture >= P.posture) this.breakGuard(); }
+  private breakGuard() { if (this.state === 'broken') return; this.posture = P.posture; this.set('broken'); this.g.audio.play('break'); this.g.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 34, 0xffc060, 5, 0.09, 0.6); }
+  hurt(d: number) { this.hp -= d; if (this.hp <= 0) { this.hp = 0; this.die(false); } }
+  private die(fell: boolean) { this.set('dead'); this.g.onPlayerDeath(fell ? this.safe : this.pos); }
+  rest() { this.set('rest'); }
+  stand() { this.set('move'); this.invuln = 0.5; }
+}

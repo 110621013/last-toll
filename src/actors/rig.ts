@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { damp, lerp, smooth } from '../core/math';
+import { BASE, JOINTS, SWINGS, type Joint, type Pose, type SwingName } from './poses';
+
+export type Weapon = 'sword' | 'rusty' | 'spear' | 'great' | 'bow' | 'staff' | 'shovel' | 'knight' | 'bell';
+export interface Look {
+  scale: number; bulk: number; skin: number; cloth: number; armor: number; trim: number;
+  helm: 'hood' | 'knight' | 'bare' | 'horned' | 'veil';
+  weapon: Weapon; shield?: 'kite' | 'round'; cape?: number; robe?: boolean; eye?: number; plate?: boolean;
+}
+export const WEAPON_LEN: Record<Weapon, number> = { sword: 1.05, rusty: 0.85, spear: 1.7, great: 1.5, bow: 0.3, staff: 1.0, shovel: 1.6, knight: 1.25, bell: 1.55 };
+
+type Bucket = { cloth: THREE.BufferGeometry[]; metal: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[] };
+const col = new THREE.Color();
+
+/** 給幾何體上頂點色，並移動到指定位置 */
+export function paint(g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+  g.translate(x, y, z);
+  const n = g.index ? g.toNonIndexed() : g;
+  n.deleteAttribute('uv');
+  n.computeVertexNormals();
+  col.set(color);
+  const c = new Float32Array(n.attributes.position.count * 3);
+  for (let i = 0; i < c.length; i += 3) { c[i] = col.r; c[i + 1] = col.g; c[i + 2] = col.b; }
+  n.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return n;
+}
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const cyl = (a: number, b: number, h: number, s = 8, open = false) => new THREE.CylinderGeometry(a, b, h, s, 1, open);
+const ball = (r: number, d = 1) => new THREE.IcosahedronGeometry(r, d);
+
+function weaponGeo(w: Weapon, L: Look, b: Bucket) {
+  const wood = 0x4a3524, steel = w === 'rusty' ? 0x7a6656 : 0xc4ccd4, dark = 0x3c4048;
+  const blade = (len: number, wid: number, from = 0.14) => {
+    b.metal.push(paint(box(0.025, wid, len - from - 0.12), steel, 0, 0, from + (len - from - 0.12) / 2));
+    b.metal.push(paint(cyl(0.001, wid * 0.7, 0.16, 4), steel, 0, 0, len - 0.05, Math.PI / 2, 0, 0).scale(0.35, 1, 1));
+    b.metal.push(paint(box(0.04, 0.012, len - from - 0.2), dark, 0, 0, from + (len - from - 0.2) / 2));
+  };
+  const grip = (len: number, z = 0) => b.cloth.push(paint(cyl(0.02, 0.022, len), wood, 0, 0, z, Math.PI / 2));
+  if (w === 'sword' || w === 'rusty' || w === 'knight' || w === 'great') {
+    const wid = w === 'great' ? 0.13 : w === 'knight' ? 0.095 : 0.075;
+    grip(w === 'great' ? 0.4 : 0.24); blade(WEAPON_LEN[w], wid);
+    b.metal.push(paint(box(0.05, w === 'great' ? 0.42 : 0.28, 0.05), L.trim, 0, 0, 0.13));
+    b.metal.push(paint(ball(0.04), L.trim, 0, 0, w === 'great' ? -0.22 : -0.14));
+  } else if (w === 'spear') {
+    b.cloth.push(paint(cyl(0.02, 0.022, 2.2), wood, 0, 0, 0.35, Math.PI / 2));
+    b.metal.push(paint(cyl(0.001, 0.07, 0.36, 4), 0xb8c0c6, 0, 0, 1.6, Math.PI / 2));
+  } else if (w === 'shovel') {
+    b.cloth.push(paint(cyl(0.03, 0.035, 1.9), wood, 0, 0, 0.35, Math.PI / 2));
+    b.metal.push(paint(box(0.05, 0.42, 0.5), 0x6d7478, 0, 0, 1.45)); b.metal.push(paint(box(0.03, 0.34, 0.14), 0xa5adb0, 0, 0, 1.74));
+    b.metal.push(paint(box(0.08, 0.1, 0.16), dark, 0, 0, 1.16));
+  } else if (w === 'staff') {
+    b.cloth.push(paint(cyl(0.022, 0.028, 1.8), wood, 0, 0, 0.1, Math.PI / 2));
+    b.metal.push(paint(new THREE.TorusGeometry(0.13, 0.02, 5, 12), L.trim, 0, 0, 1.08, 0, Math.PI / 2));
+    b.glow.push(paint(ball(0.065), L.eye ?? 0x88bbff, 0, 0, 1.08));
+  } else if (w === 'bell') {
+    b.metal.push(paint(cyl(0.028, 0.034, 1.9), dark, 0, 0, 0.3, Math.PI / 2));
+    b.metal.push(paint(cyl(0.13, 0.27, 0.46, 12), 0xb08a48, 0, -0.1, 1.35)); b.metal.push(paint(cyl(0.28, 0.28, 0.05, 12), 0x7a5c2c, 0, -0.33, 1.35));
+    b.metal.push(paint(ball(0.12), 0xc9a45c, 0, 0.16, 1.35));
+  } else {
+    b.cloth.push(paint(new THREE.TorusGeometry(0.6, 0.022, 5, 14, 2.1), wood, 0, 0, -0.42, 0, Math.PI / 2, 0));
+  }
+}
+
+/** 全程式生成的人形骨架：13 個關節，每個關節合併成少量 mesh */
+export class Rig {
+  root = new THREE.Group();
+  private tumble = new THREE.Group();
+  private body = new THREE.Group();
+  j = {} as Record<Joint, THREE.Object3D>;
+  tip = new THREE.Object3D();
+  hilt = new THREE.Object3D();
+  private mats: THREE.MeshStandardMaterial[] = [];
+  private cape: THREE.Object3D[] = [];
+  private cur = {} as Record<Joint, THREE.Vector3>;
+  private curY = 0; private curTilt = 0;
+  private flashT = 0;
+  private flashC = new THREE.Color();
+  aura = 0;
+  phase = Math.random() * 6;
+  readonly look: Look;
+  readonly height: number;
+
+  constructor(L: Look) {
+    this.look = L; this.height = 1.8 * L.scale;
+    this.root.add(this.tumble); this.tumble.position.y = 0.7; this.tumble.add(this.body); this.body.position.y = -0.7;
+    this.root.scale.setScalar(L.scale);
+    const mk = (n: Joint, p: THREE.Object3D, x: number, y: number, z: number) => {
+      const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.order = 'YXZ'; p.add(o); this.j[n] = o; this.cur[n] = new THREE.Vector3(...(BASE[n] ?? [0, 0, 0])); return o;
+    };
+    const B = L.bulk;
+    const hips = mk('hips', this.body, 0, 0.95, 0), spine = mk('spine', hips, 0, 0.08, 0), head = mk('head', spine, 0, 0.56, 0.01);
+    const shR = mk('shR', spine, -0.23 * B, 0.45, 0), elR = mk('elR', shR, 0, -0.3, 0), wrR = mk('wrR', elR, 0, -0.3, 0);
+    const shL = mk('shL', spine, 0.23 * B, 0.45, 0), elL = mk('elL', shL, 0, -0.3, 0), wrL = mk('wrL', elL, 0, -0.3, 0);
+    const thR = mk('thR', hips, -0.11 * B, -0.02, 0), knR = mk('knR', thR, 0, -0.45, 0), thL = mk('thL', hips, 0.11 * B, -0.02, 0), knL = mk('knL', thL, 0, -0.45, 0);
+
+    const mc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
+    const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.65, flatShading: true });
+    const mg = new THREE.MeshBasicMaterial({ vertexColors: true });
+    this.mats.push(mc, mm);
+    const put = (o: THREE.Object3D, f: (b: Bucket) => void) => {
+      const b: Bucket = { cloth: [], metal: [], glow: [] }; f(b);
+      ([['cloth', mc], ['metal', mm], ['glow', mg]] as const).forEach(([k, m]) => {
+        if (!b[k].length) return;
+        const mesh = new THREE.Mesh(mergeGeometries(b[k]), m); mesh.castShadow = k !== 'glow'; mesh.receiveShadow = true; o.add(mesh);
+      });
+    };
+    const P = L.plate, limb = P ? L.armor : L.cloth;
+    put(hips, (b) => {
+      b.cloth.push(paint(cyl(0.16 * B, 0.18 * B, 0.2), L.cloth, 0, 0, 0));
+      b.metal.push(paint(cyl(0.175 * B, 0.175 * B, 0.06), L.trim, 0, 0.09, 0));
+      if (L.robe) b.cloth.push(paint(cyl(0.17 * B, 0.4 * B, 0.86, 9, true), L.cloth, 0, -0.45, 0));
+      else {
+        b.cloth.push(paint(box(0.22 * B, 0.42, 0.03), L.cloth, 0, -0.24, 0.15 * B, -0.12)); b.cloth.push(paint(box(0.24 * B, 0.46, 0.03), L.cloth, 0, -0.26, -0.15 * B, 0.12));
+        if (P) for (const s of [-1, 1]) b.metal.push(paint(box(0.05, 0.24, 0.2), L.armor, 0.19 * B * s, -0.12, 0, 0, 0, 0.2 * s));
+      }
+    });
+    put(spine, (b) => {
+      const t = P ? b.metal : b.cloth;
+      t.push(paint(cyl(0.225 * B, 0.165 * B, 0.36), P ? L.armor : L.cloth, 0, 0.3, 0).scale(1, 1, 0.72));
+      t.push(paint(cyl(0.12 * B, 0.225 * B, 0.1), P ? L.armor : L.cloth, 0, 0.52, 0).scale(1, 1, 0.75));
+      b.cloth.push(paint(cyl(0.155 * B, 0.155 * B, 0.18), L.cloth, 0, 0.06, 0).scale(1, 1, 0.8));
+      b.cloth.push(paint(cyl(0.055, 0.065, 0.1), L.skin, 0, 0.58, 0));
+      if (!P) b.cloth.push(paint(box(0.06, 0.52, 0.34 * B), L.trim, 0, 0.28, 0, 0, 0, 0.6));
+      else b.metal.push(paint(box(0.03, 0.3, 0.03), L.trim, 0, 0.32, 0.165 * B));
+    });
+    put(head, (b) => {
+      b.cloth.push(paint(ball(0.115), L.skin, 0, 0.12, 0).scale(0.92, 1.1, 1));
+      if (L.helm === 'hood') { b.cloth.push(paint(cyl(0.05, 0.19, 0.34, 8, true), L.cloth, 0, 0.14, -0.035, -0.22)); b.cloth.push(paint(ball(0.13), L.cloth, 0, 0.17, -0.045)); }
+      if (L.helm === 'knight' || L.helm === 'horned') {
+        b.metal.push(paint(cyl(0.12, 0.14, 0.24, 8), L.armor, 0, 0.12, 0)); b.metal.push(paint(cyl(0.02, 0.12, 0.1, 8), L.armor, 0, 0.29, 0));
+        b.cloth.push(paint(box(0.18, 0.025, 0.03), 0x0a0a0a, 0, 0.14, 0.125)); b.metal.push(paint(box(0.02, 0.28, 0.04), L.trim, 0, 0.16, 0.13));
+      }
+      if (L.helm === 'horned') for (const s of [-1, 1]) b.metal.push(paint(cyl(0.005, 0.035, 0.32, 6), L.trim, 0.17 * s, 0.32, 0, 0, 0, -0.55 * s));
+      if (L.helm === 'veil') {
+        b.cloth.push(paint(cyl(0.12, 0.24, 0.5, 9, true), L.trim, 0, 0.02, -0.03)); b.cloth.push(paint(ball(0.13), L.trim, 0, 0.19, -0.02));
+        for (let i = -2; i <= 2; i++) b.metal.push(paint(cyl(0.004, 0.016, 0.2 - Math.abs(i) * 0.03, 4), L.armor, i * 0.05, 0.37 - Math.abs(i) * 0.02, 0.05, 0, 0, -i * 0.16));
+      }
+      if (L.eye) for (const s of [-1, 1]) b.glow.push(paint(ball(0.018, 0), L.eye, 0.042 * s, 0.14, L.helm === 'knight' || L.helm === 'horned' ? 0.145 : 0.108));
+    });
+    const arm = (up: THREE.Object3D, lo: THREE.Object3D, s: number) => {
+      put(up, (b) => {
+        (P ? b.metal : b.cloth).push(paint(cyl(0.062 * B, 0.05 * B, 0.3, 7), limb, 0, -0.15, 0));
+        (P ? b.metal : b.cloth).push(paint(ball(P ? 0.12 * B : 0.08 * B), P ? L.armor : L.cloth, 0.02 * s, 0.01, 0).scale(1, 0.8, 1));
+        if (P) b.metal.push(paint(cyl(0.12 * B, 0.13 * B, 0.03, 8), L.trim, 0.02 * s, -0.05, 0));
+      });
+      put(lo, (b) => { b.cloth.push(paint(cyl(0.048 * B, 0.036 * B, 0.28, 7), P ? L.cloth : L.skin, 0, -0.14, 0)); b.metal.push(paint(cyl(0.056 * B, 0.048 * B, 0.17, 7), L.armor, 0, -0.17, 0)); b.cloth.push(paint(ball(0.045 * B, 0), 0x2a2320, 0, -0.3, 0)); });
+    };
+    arm(shR, elR, -1); arm(shL, elL, 1);
+    const leg = (up: THREE.Object3D, lo: THREE.Object3D) => {
+      put(up, (b) => (P ? b.metal : b.cloth).push(paint(cyl(0.085 * B, 0.06 * B, 0.45, 7), P ? L.armor : L.cloth, 0, -0.22, 0)));
+      put(lo, (b) => { b.cloth.push(paint(cyl(0.058 * B, 0.045 * B, 0.44, 7), L.cloth, 0, -0.22, 0)); b.metal.push(paint(cyl(0.068 * B, 0.052 * B, 0.26, 7), L.armor, 0, -0.2, 0.005)); b.metal.push(paint(ball(0.065 * B, 0), L.trim, 0, 0, 0.025)); b.cloth.push(paint(box(0.1 * B, 0.08, 0.24), 0x1e1a18, 0, -0.45, 0.045)); });
+    };
+    leg(thR, knR); leg(thL, knL);
+    put(L.weapon === 'bow' ? wrL : wrR, (b) => weaponGeo(L.weapon, L, b));
+    wrR.add(this.tip, this.hilt); this.tip.position.z = WEAPON_LEN[L.weapon]; this.hilt.position.z = WEAPON_LEN[L.weapon] * 0.35;
+    if (L.shield) put(wrL, (b) => {
+      const k = L.shield === 'kite';
+      const g = k ? cyl(0.3, 0.3, 0.05, 5) : cyl(0.3, 0.3, 0.05, 12);
+      if (k) g.scale(0.85, 1, 1.35);
+      b.metal.push(paint(g, L.armor, 0, 0.04, 0.09, Math.PI / 2, 0, k ? Math.PI : 0));
+      const r = k ? cyl(0.235, 0.235, 0.062, 5) : cyl(0.23, 0.23, 0.062, 12);
+      if (k) r.scale(0.85, 1, 1.35);
+      b.cloth.push(paint(r, L.cape ?? L.cloth, 0, 0.04, 0.09, Math.PI / 2, 0, k ? Math.PI : 0));
+      b.metal.push(paint(ball(0.07), L.trim, 0, 0.04, 0.125));
+    });
+    if (L.cape) {
+      let p: THREE.Object3D = spine;
+      for (let i = 0; i < 4; i++) {
+        const o = new THREE.Group(); o.position.set(0, i ? -0.27 : 0.52, i ? 0 : -0.15 * B); p.add(o);
+        put(o, (b) => b.cloth.push(paint(box((0.4 + i * 0.05) * B, 0.28, 0.02), L.cape!, 0, -0.135, 0)));
+        this.cape.push(o); p = o;
+      }
+    }
+  }
+
+  flash(c: number, t = 0.12) { this.flashC.set(c); this.flashT = t; }
+
+  /** 套用目標姿勢，k 越大越俐落 */
+  pose(target: Pose, dt: number, k: number, speed = 0, fwd = 1, side = 0, tumble = 0) {
+    const a = damp(k, dt);
+    let lx = 0, lz = 0, lift = 0;
+    if (speed > 0.05) {
+      this.phase += dt * (3.2 + speed * 1.55) / Math.sqrt(this.look.scale);
+      const amp = Math.min(0.95, 0.22 + speed * 0.12), s = Math.sin(this.phase);
+      lx = s * amp * fwd; lz = s * amp * 0.5 * side; lift = amp;
+    }
+    const t = performance.now() / 1000;
+    for (const n of JOINTS) {
+      const b = target[n] ?? BASE[n] ?? [0, 0, 0], c = this.cur[n];
+      let [x, y, z] = b;
+      if (speed > 0.05) {
+        const c1 = Math.cos(this.phase);
+        if (n === 'thR') { x = x * 0.3 - lx; z += lz; } if (n === 'thL') { x = x * 0.3 + lx; z -= lz; }
+        if (n === 'knR') x = 0.2 + Math.max(0, c1) * lift * 1.15; if (n === 'knL') x = 0.2 + Math.max(0, -c1) * lift * 1.15;
+        if (n === 'hips') { y += lx * 0.18; x += speed * 0.022 * fwd; }
+        if (!target.shR && n === 'shR') x += lx * 0.55; if (!target.shL && n === 'shL') x -= lx * 0.3;
+      } else if (n === 'spine') x += Math.sin(t * 1.7 + this.phase) * 0.022;
+      c.x = lerp(c.x, x, a); c.y = lerp(c.y, y, a); c.z = lerp(c.z, z, a);
+      this.j[n].rotation.set(c.x, c.y, c.z);
+    }
+    const bob = speed > 0.05 ? Math.abs(Math.sin(this.phase)) * 0.045 * Math.min(1, speed / 4) : 0;
+    this.curY = lerp(this.curY, (target.y ?? BASE.y ?? 0) + bob, a);
+    this.curTilt = lerp(this.curTilt, target.tilt ?? 0, damp(7, dt));
+    this.j.hips.position.y = 0.95 + this.curY;
+    this.tumble.rotation.x = tumble + this.curTilt;
+    this.tumble.position.y = 0.7 - Math.min(1, Math.abs(this.curTilt) / 1.5) * 0.55 - (tumble ? 0.12 : 0);
+    this.cape.forEach((o, i) => {
+      const want = (i ? 0.05 : 0.12) + speed * (i ? 0.035 : 0.075) * Math.max(0, fwd) + Math.sin(t * 2.4 + i * 0.9 + this.phase) * 0.05;
+      o.rotation.x = lerp(o.rotation.x, want, damp(6, dt));
+      o.rotation.z = Math.sin(t * 1.3 + i) * 0.02;
+    });
+    if (this.flashT > 0) this.flashT -= dt;
+    for (const m of this.mats) {
+      if (this.flashT > 0) m.emissive.copy(this.flashC).multiplyScalar(0.11);
+      else m.emissive.setRGB(0.5 * this.aura, 0.16 * this.aura, 0.04 * this.aura);
+    }
+  }
+
+  /** 依攻擊時間軸擺姿勢。回傳旋身角度 */
+  swing(name: SwingName, t: number, w: number, a: number, r: number, dt: number): number {
+    const s = SWINGS[name] as { wind: Pose; hit: Pose; spin?: number };
+    if (t < w) { this.pose(s.wind, dt, Math.min(16, 3.4 / w + 4)); return 0; }
+    if (t < w + a) { this.pose(s.hit, dt, 5.5 / a); return (s.spin ?? 0) * smooth((t - w) / a); }
+    const u = (t - w - a) / r;
+    this.pose(u < 0.4 ? s.hit : BASE, dt, u < 0.4 ? 14 : 8);
+    return 0;
+  }
+
+  fade(o: number) { for (const m of this.mats) { m.transparent = o < 1; m.opacity = o; } }
+  dispose() {
+    this.root.removeFromParent();
+    this.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    this.mats.forEach((m) => m.dispose());
+  }
+}

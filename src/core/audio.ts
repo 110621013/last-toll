@@ -1,0 +1,104 @@
+import { rand } from './math';
+
+export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'block' | 'perfect' | 'break' | 'roll' | 'step' | 'jump' | 'land' | 'hurt' | 'heal' | 'death' | 'bell' | 'slam' | 'shot' | 'pickup' | 'gate' | 'roar' | 'ui' | 'rest';
+
+/** 全部音效都用 WebAudio 即時合成，沒有音檔 */
+export class Audio {
+  private ctx?: AudioContext;
+  private out!: GainNode;
+  private verb!: ConvolverNode;
+  private noise!: AudioBuffer;
+  private drone: { g: GainNode; stop(): void }[] = [];
+  private beat = 0; private bossOn = false;
+  volume = 0.7;
+
+  start() {
+    if (this.ctx) { void this.ctx.resume(); return; }
+    try { this.ctx = new AudioContext(); } catch { return; }
+    const c = this.ctx;
+    this.out = c.createGain(); this.out.gain.value = this.volume;
+    const comp = c.createDynamicsCompressor(); this.out.connect(comp).connect(c.destination);
+    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const ir = c.createBuffer(2, c.sampleRate * 2.6, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const x = ir.getChannelData(ch); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3; }
+    this.verb = c.createConvolver(); this.verb.buffer = ir;
+    const vg = c.createGain(); vg.gain.value = 0.35; this.verb.connect(vg).connect(this.out);
+  }
+  setVolume(v: number) { this.volume = v; if (this.ctx) this.out.gain.value = v; }
+
+  private n(dur: number, f0: number, f1: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', wet = 0.3, at = 0) {
+    const c = this.ctx!, t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; s.loop = true; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur * 0.25)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g); this.send(g, wet); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+  }
+  private o(dur: number, f0: number, f1: number, vol: number, type: OscillatorType = 'sine', wet = 0.3, at = 0) {
+    const c = this.ctx!, t = c.currentTime + at, s = c.createOscillator(), g = c.createGain();
+    s.type = type; s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(g); this.send(g, wet); s.start(t); s.stop(t + dur + 0.02);
+  }
+  private send(g: GainNode, wet: number) { g.connect(this.out); if (wet) { const w = this.ctx!.createGain(); w.gain.value = wet; g.connect(w).connect(this.verb); } }
+  private toll(f: number, vol: number, dur = 5) { [[0.5, 0.5], [1, 1], [1.19, 0.6], [1.5, 0.35], [2, 0.5], [2.74, 0.25], [3.76, 0.15]].forEach(([m, v]) => this.o(dur / (0.6 + m * 0.5), f * m, f * m * 0.998, vol * v * 0.3, 'sine', 0.9)); }
+
+  play(s: Sfx, vol = 1) {
+    if (!this.ctx) return;
+    const r = rand(0.92, 1.08);
+    switch (s) {
+      case 'swing': this.n(0.2, 900 * r, 2600 * r, 1.4, 0.22 * vol); break;
+      case 'heavy': this.n(0.34, 350 * r, 1500 * r, 1.1, 0.42 * vol); break;
+      case 'hit': this.n(0.13, 1400 * r, 280, 0.8, 0.7 * vol); this.o(0.13, 170 * r, 60, 0.5 * vol, 'triangle'); break;
+      case 'crit': this.n(0.4, 2600, 180, 0.7, 0.9 * vol, 'bandpass', 0.8); this.o(0.55, 120, 38, 0.9 * vol, 'triangle', 0.6); this.o(0.7, 1240, 1200, 0.12, 'sine', 0.9); break;
+      case 'block': this.n(0.09, 2600 * r, 900, 2, 0.5 * vol); this.o(0.18, 520 * r, 400, 0.22 * vol, 'square', 0.4); this.o(0.12, 130, 70, 0.4 * vol, 'triangle'); break;
+      case 'perfect': this.o(0.9, 1760, 1740, 0.28, 'sine', 1); this.o(0.6, 2637, 2620, 0.18, 'sine', 1); this.n(0.12, 5000, 2600, 2, 0.6, 'bandpass', 0.8); break;
+      case 'break': this.n(0.5, 3200, 200, 0.6, 0.8, 'bandpass', 0.8); this.o(0.6, 220, 45, 0.8, 'sawtooth', 0.6); break;
+      case 'roll': this.n(0.3, 300 * r, 700, 0.8, 0.3); this.n(0.12, 180, 90, 0.8, 0.5, 'lowpass', 0.1, 0.18); break;
+      case 'step': this.n(0.07, 260 * r, 120, 0.9, 0.16 * vol, 'lowpass', 0.15); break;
+      case 'jump': this.n(0.16, 400, 900, 0.8, 0.2); break;
+      case 'land': this.n(0.14, 240, 80, 0.8, 0.55 * vol, 'lowpass'); break;
+      case 'hurt': this.n(0.2, 900, 160, 0.8, 0.85); this.o(0.25, 190, 70, 0.6, 'sawtooth', 0.3); break;
+      case 'heal': [523, 659, 784, 1046].forEach((f, i) => this.o(0.7, f, f, 0.12, 'sine', 0.8, i * 0.08)); break;
+      case 'death': this.toll(98, 1, 7); this.n(2.4, 400, 60, 0.6, 0.35, 'lowpass', 0.8); break;
+      case 'bell': this.toll(146 * r, vol * 0.9); break;
+      case 'slam': this.o(0.6, 95, 28, 1 * vol, 'sine', 0.5); this.n(0.5, 700, 70, 0.5, 0.8 * vol, 'lowpass', 0.6); break;
+      case 'shot': this.n(0.22, 2200, 700, 1.6, 0.32 * vol); this.o(0.12, 300, 110, 0.25 * vol, 'triangle'); break;
+      case 'pickup': this.o(0.5, 880, 880, 0.14, 'sine', 0.9); this.o(0.7, 1318, 1318, 0.12, 'sine', 0.9, 0.09); break;
+      case 'gate': this.n(1.6, 180, 320, 3, 0.7, 'bandpass', 0.6); this.o(1.5, 60, 48, 0.4, 'sawtooth', 0.4); this.n(0.3, 500, 80, 0.7, 0.9, 'lowpass', 0.7, 1.5); break;
+      case 'roar': this.o(1.3, 130, 62, 0.5, 'sawtooth', 0.9); this.o(1.3, 97, 48, 0.5, 'square', 0.8); this.n(1.3, 700, 200, 0.7, 0.6, 'bandpass', 0.9); break;
+      case 'ui': this.o(0.09, 660, 620, 0.08, 'sine', 0.3); break;
+      case 'rest': this.toll(293, 0.5, 4); this.n(1.2, 500, 1400, 0.6, 0.14, 'bandpass', 0.7); break;
+    }
+  }
+
+  /** 環境低鳴。root 是根音頻率 */
+  ambience(root: number) {
+    this.stopDrones(); this.bossOn = false;
+    if (!this.ctx) return;
+    const c = this.ctx;
+    [1, 1.498, 2, 2.378].forEach((m, i) => {
+      const o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain();
+      o.type = 'sawtooth'; o2.type = 'triangle'; o.frequency.value = root * m; o2.frequency.value = root * m * 1.004;
+      f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; g.gain.linearRampToValueAtTime(0.028 / (1 + i * 0.4), c.currentTime + 4);
+      l.frequency.value = 0.05 + i * 0.023; lg.gain.value = 0.012 / (1 + i * 0.5); l.connect(lg).connect(g.gain);
+      o.connect(f); o2.connect(f); f.connect(g); this.send(g, 0.9); o.start(); o2.start(); l.start();
+      this.drone.push({ g, stop: () => { o.stop(); o2.stop(); l.stop(); } });
+    });
+  }
+  private stopDrones() { this.drone.forEach((d) => { try { d.stop(); } catch { /* 已停止 */ } }); this.drone = []; }
+  boss(on: boolean) { this.bossOn = on; this.beat = 0; }
+  /** 頭目戰的鼓點與低音，phase 2 更急 */
+  update(dt: number, phase: number) {
+    if (!this.ctx || !this.bossOn) return;
+    const step = phase > 1 ? 0.24 : 0.3, prev = Math.floor(this.beat / step);
+    this.beat += dt;
+    const now = Math.floor(this.beat / step);
+    if (now === prev) return;
+    const i = now % 16;
+    if ([0, 3, 6, 8, 11, 14].includes(i)) { this.o(0.35, 86, 38, 0.42, 'sine', 0.3); this.n(0.08, 300, 100, 0.7, 0.18, 'lowpass'); }
+    if (phase > 1 && i % 2) this.n(0.05, 5200, 4200, 1.5, 0.05);
+    if (i % 4 === 0) { const f = [73.4, 73.4, 87.3, 65.4][Math.floor(now / 16) % 4]; [1, 1.5, 2].forEach((m) => this.o(step * 4.4, f * m, f * m, 0.055, 'sawtooth', 0.7)); }
+    if (i === 4 || i === 12) { const m = [293.7, 349.2, 311.1, 277.2][Math.floor(now / 8) % 4]; this.o(step * 6, m, m * 0.995, 0.06, 'triangle', 1); }
+  }
+}

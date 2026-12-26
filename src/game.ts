@@ -1,0 +1,189 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { Enemy } from './actors/enemy';
+import { Player } from './actors/player';
+import { CameraRig } from './camera';
+import { levelCost } from './config';
+import { Audio } from './core/audio';
+import { Input } from './core/input';
+import { angDiff } from './core/math';
+import { loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
+import { Fx } from './fx';
+import { Hazards } from './hazards';
+import { LEVELS } from './levels';
+import { UI } from './ui/ui';
+import { CELL } from './world/grid';
+import { World } from './world/world';
+
+type Mode = 'title' | 'play' | 'pause' | 'panel' | 'busy';
+const ITEM = { shard: '鐘火瓶碎片：回復次數 +1', stone: '磨刃石：攻擊力提升', embers: '餘燼' };
+
+/** 遊戲主體：模式切換、關卡載入、互動、每幀更新 */
+export class Game {
+  scene = new THREE.Scene(); renderer: THREE.WebGLRenderer; composer!: EffectComposer; private bloom?: UnrealBloomPass;
+  input: Input; audio = new Audio(); settings = loadSettings(); save: SaveData = loadSave() ?? newSave();
+  world!: World; player: Player; enemies: Enemy[] = []; boss?: Enemy; cam: CameraRig; fx: Fx; hazards: Hazards; ui: UI;
+  lock?: Enemy; flow!: Int16Array;
+  mode: Mode = 'title';
+  time = 0;
+  private flowCell = -1; private freeze = 0; private slowT = 0; private slowK = 1; private stain?: { x: number; y: number; z: number; n: number; o: THREE.Sprite };
+  private interact?: () => void; private bossFight = false; private spawned = 0; private gen = 0;
+  /** 測試時不需要滑鼠鎖定 */
+  noLock = false;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.input = new Input(canvas); this.cam = new CameraRig(this); this.fx = new Fx(this.scene); this.hazards = new Hazards(this); this.player = new Player(this); this.scene.add(this.player.rig.root); this.ui = new UI(this);
+    this.setupPost(); this.applySettings();
+    addEventListener('resize', () => this.resize());
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.mode === 'play' && !this.noLock) this.pause(); });
+    canvas.addEventListener('click', () => { if (this.mode === 'play' && !document.pointerLockElement) this.grab(); });
+    addEventListener('keydown', (e) => { if (e.code === 'KeyF' && this.mode === 'panel' && !e.repeat && performance.now() - this.panelAt > 250) this.resume(); });
+  }
+  private panelAt = 0;
+
+  private setupPost() {
+    const hi = this.settings.quality === 'high';
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: hi ? 4 : 0 }));
+    this.composer.addPass(new RenderPass(this.scene, this.cam.cam));
+    if (hi) { this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.7, 0.86); this.composer.addPass(this.bloom); }
+    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, d: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform sampler2D tDiffuse; uniform float d; void main(){ vec4 c=texture2D(tDiffuse,u); float l=dot(c.rgb,vec3(.3,.59,.11)); c.rgb=mix(vec3(l),c.rgb,mix(1.08,.15,d)); c.rgb=mix(c.rgb,c.rgb*c.rgb*(3.-2.*c.rgb),.3); vec2 q=u-.5; c.rgb*=1.-dot(q,q)*.75; gl_FragColor=c; }' }));
+  }
+  private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, this.settings.quality === 'high' ? 1.5 : 1); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
+  applySettings() { writeSettings(this.settings); this.audio.setVolume(this.settings.volume); }
+
+  // ───── 流程 ─────
+  start() { this.toTitle(); this.renderer.setAnimationLoop((t) => this.frame(t)); }
+  toTitle() { this.mode = 'title'; this.input.enabled = false; this.gen++; this.load(this.save.level); this.ui.showHud(false); this.ui.fade(false); this.ui.title(!!loadSave()); document.exitPointerLock?.(); }
+  begin(fresh: boolean) {
+    this.audio.start();
+    if (fresh) { this.save = newSave(); writeSave(this.save); }
+    this.load(this.save.level); this.enter();
+  }
+  private enter() { const d = this.world.def; this.ui.showHud(true); this.ui.fade(false); this.resume(); this.audio.ambience([55, 49, 41.2][this.save.level]); this.ui.showBanner('', d.name, d.sub, 3.4); this.ui.lines(['', ...d.intro], 3.8); }
+  resume() { if (this.mode === 'busy') return; if (this.player.state === 'rest') this.player.stand(); this.ui.close(); this.mode = 'play'; this.input.clear(); this.input.enabled = true; this.grab(); }
+  private grab() { if (this.noLock) return; try { const r = this.input.el.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(() => { /* 瀏覽器限制重新鎖定的間隔，點一下畫面即可 */ }); } catch { /* 同上 */ } }
+  pause() { this.mode = 'pause'; this.input.enabled = false; this.input.clear(); this.ui.pause(); }
+  private panel(f: () => void) { this.mode = 'panel'; this.panelAt = performance.now(); this.input.enabled = false; this.input.clear(); f(); if (!this.noLock) document.exitPointerLock?.(); }
+
+  load(i: number) {
+    this.world?.dispose(); this.fx.clear(); this.hazards.clear(); this.stain?.o.removeFromParent(); this.stain = undefined;
+    const d = LEVELS[i]; this.world = new World(d, this.scene, this.settings.quality === 'high'); this.renderer.toneMappingExposure = d.theme.exposure;
+    this.flow = new Int16Array(d.w * d.h);
+    for (const g of this.world.gates) if (this.save.opened.includes(g.def.id)) this.world.openGate(g, true);
+    for (const [id, o] of this.world.items) if (this.save.taken.includes(id)) o.visible = false;
+    this.respawn();
+  }
+  /** 重置敵人並把玩家放回鐘火 */
+  private respawn() {
+    const b = this.world.b, dead = this.save.bosses.includes(b.boss.type);
+    this.enemies.forEach((e) => e.dispose()); this.fx.clear(); this.hazards.clear(); this.lock = undefined; this.bossFight = false; this.audio.boss(false);
+    this.enemies = b.enemies.map((s) => new Enemy(this, s)); this.boss = undefined;
+    if (!dead) { this.boss = new Enemy(this, b.boss); this.enemies.push(this.boss); }
+    this.world.lockArena(false); this.world.fog.visible = !dead; this.world.exit.visible = dead;
+    const s = this.spawned++ && this.mode !== 'title' ? { x: b.bonfire.x, z: b.bonfire.z + 1.6 } : b.spawn;
+    this.player.spawnAt(s.x, s.z, Math.PI); this.cam.snap(Math.PI); this.flowCell = -1; this.updateFlow();
+  }
+
+  // ───── 戰鬥輔助 ─────
+  attackers() { return this.enemies.filter((e) => e.state === 'attack' && !e.isBoss).length; }
+  nearestBroken(p: THREE.Vector3, r: number) { return this.enemies.filter((e) => e.state === 'broken' && Math.abs(e.pos.y - p.y) < 1.5 && e.pos.distanceTo(p) < r + e.radius).sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p))[0]; }
+  stop(t: number) { this.freeze = Math.max(this.freeze, t); }
+  slow(t: number, k: number) { this.slowT = t; this.slowK = k; }
+  onEnemyDeath(e: Enemy) {
+    this.save.embers += e.def.embers; this.audio.play('crit', 0.5);
+    if (!e.isBoss) return;
+    this.save.bosses.push(e.spawn.type); this.bossFight = false; this.audio.boss(false); this.hazards.clear(); this.world.lockArena(false); this.world.fog.visible = false; this.world.exit.visible = true; writeSave(this.save);
+    this.slow(1.2, 0.25); this.audio.play('bell'); this.ui.showBanner('win', '鐘聲歸位', e.def.boss!.title, 4.5);
+    const g = this.gen; setTimeout(() => { if (g === this.gen) this.ui.lines(this.world.def.outro, 4.2); }, 4200);
+  }
+  onPlayerDeath(at: THREE.Vector3) {
+    const lost = this.save.embers, p = at.clone(), g = this.gen; this.save.embers = 0; writeSave(this.save);
+    this.audio.play('death'); this.audio.boss(false); this.ui.showBanner('death', '鐘聲已歇', '', 3.4); this.lock = undefined; this.stain?.o.removeFromParent(); this.stain = undefined;
+    // 死在頭目場裡的話，餘燼留在霧門外，不會拿不回來
+    const d = this.world.b.bossDoor; if (this.world.inArena(p.x, p.z) && this.boss?.alive) { p.x = (d.x + d.w / 2) * CELL; p.z = (d.z + d.d + 0.7) * CELL; p.y = this.world.grid.visualAt(p.x, p.z); }
+    setTimeout(() => { if (g === this.gen) this.ui.fade(true); }, 3000);
+    setTimeout(() => { if (g !== this.gen) return; this.respawn(); if (lost > 0) { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: (this.world.exit.children[1] as THREE.Sprite).material.map, color: 0xffb030, blending: THREE.AdditiveBlending, depthWrite: false })); o.scale.setScalar(1.6); o.position.set(p.x, p.y + 0.6, p.z); this.scene.add(o); this.stain = { x: p.x, y: p.y, z: p.z, n: lost, o }; } this.ui.fade(false); }, 3900);
+  }
+  levelUp(k: 'vig' | 'end' | 'str') { const c = levelCost(this.save.lv); if (this.save.embers < c) return; this.save.embers -= c; this.save.lv++; this.save[k]++; this.player.applyStats(); this.player.hp = this.player.maxHp; this.player.stamina = this.player.maxStamina; this.audio.play('pickup'); writeSave(this.save); }
+
+  private nextLevel() {
+    this.mode = 'busy'; this.input.enabled = false; this.audio.play('bell'); this.ui.fade(true); this.ui.setPrompt(null); const g = this.gen;
+    setTimeout(() => {
+      if (g !== this.gen) return;
+      if (this.save.level + 1 < LEVELS.length) { this.save.level++; writeSave(this.save); this.spawned = 0; this.load(this.save.level); this.mode = 'panel'; this.enter(); return; }
+      this.panel(() => this.ui.crawl('殘鐘', ['你握住鐘繩。', '第一聲，墓園裡的人躺下了。', '第二聲，城砦上的人放下了矛。', '第三聲響起的時候，你忽然想不起，是誰教你敲鐘的。', '但你沒有鬆手。'], '回到標題', () => { this.save = { ...newSave() }; writeSave(this.save); this.toTitle(); })); this.ui.fade(false);
+    }, 1400);
+  }
+
+  // ───── 互動 ─────
+  private scan() {
+    const p = this.player.pos, b = this.world.b; let best = 2.1, text: string | null = null; this.interact = undefined;
+    const near = (x: number, z: number, t: string, f: () => void, r = 0) => { const d = Math.hypot(p.x - x, p.z - z) - r; if (d < best && Math.abs(this.world.grid.visualAt(x, z) - p.y) < 1.6) { best = d; text = t; this.interact = f; } };
+    if (this.player.dead || this.player.state !== 'move') { this.ui.setPrompt(null); return; }
+    if (!this.bossFight) near(b.bonfire.x, b.bonfire.z, '在鐘火旁歇息', () => {
+      this.audio.play('rest'); writeSave(this.save); const y = this.player.yaw; const at = this.player.pos.clone(); this.respawn(); this.player.pos.copy(at); this.player.yaw = y; this.player.rest(); this.panel(() => this.ui.rest());
+    }, 0.4);
+    for (const n of b.notes) near(n.x, n.z, '閱讀', () => this.panel(() => this.ui.note(n.title, n.text)));
+    for (const i of b.items) if (!this.save.taken.includes(i.id)) near(i.x, i.z, '拾取', () => {
+      this.save.taken.push(i.id); this.world.items.get(i.id)!.visible = false; this.audio.play('pickup');
+      if (i.kind === 'shard') { this.save.shards++; this.player.flasks++; } else if (i.kind === 'stone') this.save.stones++; else this.save.embers += i.amount;
+      this.player.applyStats(); this.ui.toast(ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
+    });
+    if (this.stain) { const s = this.stain; near(s.x, s.z, '取回餘燼', () => { this.save.embers += s.n; s.o.removeFromParent(); this.stain = undefined; this.audio.play('pickup'); this.ui.toast(`取回餘燼 +${s.n}`); writeSave(this.save); }); }
+    for (const g of this.world.gates) if (!g.open) {
+      near(g.def.lx, g.def.lz, '拉下拉桿', () => { this.world.openGate(g); this.save.opened.push(g.def.id); writeSave(this.save); this.audio.play('gate'); this.cam.shake(0.25); this.flowCell = -1; this.ui.toast('捷徑已開啟'); });
+      const gx = (g.def.x + g.def.w / 2) * CELL, gz = (g.def.z + g.def.d / 2) * CELL; near(gx, gz, '從這一側打不開', () => this.audio.play('block', 0.5), 1.2);
+    }
+    if (this.world.exit.visible) near(b.exit.x, b.exit.z, this.save.level === LEVELS.length - 1 ? '敲響最後的鐘' : '敲響殘鐘，前往下一處', () => this.nextLevel(), 0.6);
+    this.ui.setPrompt(text);
+    if (this.input.take('interact') && this.interact) (this.interact as () => void)();
+  }
+
+  private updateLock() {
+    const p = this.player.pos, L = this.lock;
+    const cand = () => this.enemies.filter((e) => e.alive && e.state !== 'dormant' && e.pos.distanceTo(p) < 19 && Math.abs(e.pos.y - p.y) < 7 && this.world.grid.sight(p.x, p.y + 1.6, p.z, e.pos.x, e.pos.y + 1.4, e.pos.z)).map((e) => ({ e, a: angDiff(this.cam.yaw, Math.atan2(e.pos.x - p.x, e.pos.z - p.z)), d: e.pos.distanceTo(p) }));
+    const pick = (max: number) => cand().filter((c) => Math.abs(c.a) < max).sort((a, b) => a.d + Math.abs(a.a) * 6 - b.d - Math.abs(b.a) * 6)[0]?.e;
+    if (this.input.take('lock')) { if (L) this.lock = undefined; else { this.lock = pick(1.1); if (!this.lock) this.cam.yaw = this.player.yaw; } }
+    if (this.input.wheel && L) { const dir = -Math.sign(this.input.wheel); const n = cand().filter((c) => c.e !== L && c.a * dir > 0).sort((a, b) => Math.abs(a.a) - Math.abs(b.a))[0]; if (n) this.lock = n.e; }
+    this.input.wheel = 0;
+    if (this.lock && (!this.lock.alive || (!this.lock.isBoss && this.lock.pos.distanceTo(p) > 23))) this.lock = this.lock.alive ? undefined : pick(1.6);
+    if (this.player.dead) this.lock = undefined;
+  }
+  private updateFlow() { const p = this.player.pos, c = this.world.grid.idx(Math.floor(p.x / CELL), Math.floor(p.z / CELL)); if (c !== this.flowCell && this.player.grounded) { this.flowCell = c; this.world.grid.flow(p.x, p.z, 'enemy', this.flow); } }
+  private checkBoss() {
+    const b = this.boss; if (!b?.alive || this.bossFight || this.player.dead) return;
+    if (this.world.inArena(this.player.pos.x, this.player.pos.z, 0.6)) { this.bossFight = true; this.world.lockArena(true); b.wake(); this.audio.boss(true); this.audio.play('roar'); this.ui.subtitle(b.def.boss!.line, 4); this.lock = b; }
+  }
+
+  // ───── 每幀 ─────
+  private last = 0;
+  private frame(t: number) { const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t; this.tick(dt); this.render(); }
+  tick(real: number) {
+    this.time += real;
+    if (this.mode === 'play' || this.mode === 'busy') {
+      let dt = real;
+      if (this.freeze > 0) { this.freeze -= real; dt = 0; } else if (this.slowT > 0) { this.slowT -= real; dt *= this.slowK; }
+      if (dt > 0 && this.mode === 'play') this.step(dt);
+      this.cam.update(real); this.fx.update(dt);
+      this.audio.update(real, this.boss?.phase ?? 1);
+    } else if (this.mode === 'title') { const b = this.world.b; this.cam.yaw = Math.PI + Math.sin(this.time * 0.06) * 0.35; this.cam.pitch = 0.05; this.cam.update(real); this.player.rig.root.position.set(b.spawn.x, this.player.pos.y, b.spawn.z); this.player.rig.root.rotation.y = Math.PI; this.player.rig.pose({}, real, 6); this.fx.update(real); }
+    else { this.player.rig.pose(this.player.state === 'rest' ? { hips: [0, 0, 0], y: -0.45, thR: [-0.2, 0, 0], knR: [2, 0, 0], thL: [-1.5, 0, 0], knL: [1.5, 0, 0], spine: [0.35, 0, 0] } : {}, real, 6); }
+    this.world.update(real, this.time, this.player.pos, this.cam.cam.position); this.ui.update(real);
+  }
+  private step(dt: number) {
+    // 大 dt 拆小步，低幀率時判定仍然準確
+    const n = Math.ceil(dt / 0.02), h = dt / n;
+    for (let i = 0; i < n; i++) { this.player.update(h); for (const e of this.enemies) e.update(h); this.hazards.update(h); this.input.tick(h); }
+    this.updateFlow(); this.updateLock(); this.checkBoss(); this.scan();
+  }
+  render() { const g = this.composer.passes[this.composer.passes.length - 1] as ShaderPass; const d = g.uniforms.d as { value: number }; d.value += ((this.player.dead ? 1 : 0) - d.value) * 0.04; this.composer.render(); }
+  init() { this.resize(); this.start(); }
+}
