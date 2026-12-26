@@ -1,5 +1,5 @@
 import type { Bindings, Difficulty } from '../config';
-import type { GunId } from '../fps/guns';
+import type { ChestId, GunId } from '../fps/guns';
 import type { PartId, Slot } from '../fps/parts';
 import type { RuneId, WeaponId } from '../weapons';
 
@@ -12,6 +12,8 @@ export interface SaveData {
   parts?: Partial<Record<GunId, Partial<Record<Slot, PartId>>>>;
   /** 這趟旅程的隨機分配：地圖上的符文點 → 實際撿到哪一枚；seed 決定道具在關內的位置。沒有就是照預設 */
   drops?: Partial<Record<RuneId, RuneId>>; seed?: number;
+  /** 射擊模式：這趟旅程每個寶箱裡是哪把槍。開過的寶箱記在 taken */
+  chests?: Partial<Record<ChestId, GunId>>;
   /** 到過最遠的關卡。level 是目前所在，選關回頭時會比較小。讀取一律用 reachedLevel() */
   reached?: number;
   /** 各頭目累積打死玩家幾次 */

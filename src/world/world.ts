@@ -20,6 +20,8 @@ export class World {
   gates: GateObj[] = [];
   fog!: THREE.Mesh; bonfire!: THREE.Group; exit!: THREE.Group;
   items = new Map<string, THREE.Object3D>();
+  /** 射擊模式的寶箱：箱蓋與箱子上的光 */
+  chests = new Map<string, { lid: THREE.Group; glow: THREE.Object3D; open: boolean; t: number }>();
   private flames: THREE.Sprite[] = [];
   private lights: THREE.PointLight[] = [];
   private motes!: THREE.Points;
@@ -27,7 +29,7 @@ export class World {
   sun: THREE.DirectionalLight;
   private sky!: THREE.Mesh;
 
-  constructor(readonly def: LevelDef, scene: THREE.Scene, private high: boolean, seed = 0) {
+  constructor(readonly def: LevelDef, scene: THREE.Scene, private high: boolean, seed = 0, private guns = false) {
     this.b = new LevelBuilder(def); if (seed) shuffleItems(this.b.items, seed); this.grid = this.b.grid; scene.add(this.group);
     const T = def.theme;
     scene.fog = new THREE.FogExp2(T.fog, T.fogDensity); scene.background = new THREE.Color(T.fog);
@@ -312,6 +314,13 @@ export class World {
     this.group.add(this.bonfire); this.flame(T.x, y(T.x, T.z) + 0.38, T.z, 1.5, 0xffb050); this.b.torches.push({ x: T.x, y: y(T.x, T.z) - 0.8, z: T.z }); this.grid.solids.push({ x: T.x, z: T.z, r: 0.5 });
     for (const n of b.notes) { add([paint(new THREE.BoxGeometry(0.5, 0.75, 0.16), 0x777260, 0, 0.36, 0, -0.18), paint(new THREE.BoxGeometry(0.7, 0.12, 0.4), 0x5c5848, 0, 0.05, 0)], n.x, n.z); this.flame(n.x, y(n.x, n.z) + 0.5, n.z, 0.6, 0x86b8ff); }
     for (const i of b.items) this.items.set(i.id, this.flame(i.x, y(i.x, i.z) + 0.5, i.z, 0.95, i.kind === 'embers' ? 0xffd890 : i.kind === 'shard' ? 0xffc040 : i.kind === 'rune' ? 0x7fe8d0 : 0xd8c0ff));
+    if (this.guns) for (const c of b.chests) {
+      const wd = 0x5a3e26, wd2 = 0x4a321e, ir = 0x6e6a62, gold = 0xc89c50, box = (w: number, h: number, d: number, col: number, x = 0, yy = 0, zz = 0) => paint(new THREE.BoxGeometry(w, h, d), col, x, yy, zz);
+      const o = new THREE.Group(), lid = new THREE.Group(), body = add([box(1.3, 0.06, 0.62, wd2, 0, 0.03), box(1.3, 0.42, 0.06, wd, 0, 0.24, 0.28), box(1.3, 0.42, 0.06, wd, 0, 0.24, -0.28), box(0.06, 0.42, 0.62, wd, 0.62, 0.24), box(0.06, 0.42, 0.62, wd, -0.62, 0.24), box(1.18, 0.02, 0.5, 0x7a2a22, 0, 0.3), ...[-0.42, 0.42].flatMap((x) => [box(0.09, 0.46, 0.67, ir, x, 0.23)]), ...[-0.62, 0.62].map((x) => box(0.09, 0.44, 0.09, ir, x, 0.23, 0.28))], c.x, c.z, o);
+      const top = new THREE.Mesh(mergeGeometries([paint(new THREE.CylinderGeometry(0.31, 0.31, 1.3, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), wd2).scale(1, 0.75, 1), ...[-0.42, 0.42].map((x) => paint(new THREE.CylinderGeometry(0.33, 0.33, 0.09, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), ir).scale(1, 0.75, 1).translate(x, 0, 0)), box(1.3, 0.03, 0.62, wd, 0, 0.005), box(0.16, 0.18, 0.05, gold, 0, -0.02, 0.33)]), std);
+      top.castShadow = true; top.position.z = 0.31; lid.add(top); lid.position.set(0, 0.46, -0.31); body.add(lid); body.rotation.y = c.yaw; this.group.add(o);
+      this.grid.solids.push({ x: c.x, z: c.z, r: 0.55, h: 0.7 }); this.chests.set(c.id, { lid, glow: this.flame(c.x, y(c.x, c.z) + 0.95, c.z, 0.6, 0xffc850), open: false, t: 0 });
+    }
     for (const g of b.gates) {
       const w = g.w * CELL, bars: THREE.BufferGeometry[] = [];
       for (let i = 0; i <= w / 0.4; i++) bars.push(paint(new THREE.BoxGeometry(0.08, 4.4, 0.08), 0x34302c, -w / 2 + i * 0.4, 2.2, 0));
@@ -329,6 +338,7 @@ export class World {
   }
   private setBlock(r: { x: number; z: number; w: number; d: number }, on: boolean) { for (let z = r.z; z < r.z + r.d; z++) for (let x = r.x; x < r.x + r.w; x++) { const i = this.grid.idx(x, z); if (on) this.grid.blocked.add(i); else this.grid.blocked.delete(i); } }
   openGate(g: GateObj, instant = false) { g.open = true; this.setBlock(g.def, false); if (instant) g.t = 1; }
+  openChest(id: string, instant = false) { const c = this.chests.get(id); if (!c) return; c.open = true; c.glow.visible = false; if (instant) c.t = 1; }
   lockArena(on: boolean) { this.setBlock(this.b.bossDoor, on); }
   inArena(x: number, z: number, m = 0) { const a = this.b.arena; return x > a.x * CELL + m && x < (a.x + a.w) * CELL - m && z > a.z * CELL + m && z < (a.z + a.d) * CELL - m; }
 
@@ -344,6 +354,7 @@ export class World {
     const s = 48 / 1024, sx = Math.round(p.x / s) * s, sz = Math.round(p.z / s) * s;
     this.sun.target.position.set(sx, p.y, sz); this.sun.position.copy(this.sun.userData.d as THREE.Vector3).multiplyScalar(55).add(this.sun.target.position);
     this.flames.forEach((f, i) => { const k = 0.85 + Math.sin(time * 9 + i * 3) * 0.08 + Math.sin(time * 23 + i) * 0.06; f.scale.setScalar((f.userData.s as number) * k); });
+    for (const c of this.chests.values()) { if (c.open && c.t < 1) c.t = Math.min(1, c.t + dt / 0.55); c.lid.rotation.x = -1.9 * (1 - (1 - c.t) ** 3); }
     const near = [...this.b.torches].sort((a, b) => (a.x - p.x) ** 2 + (a.z - p.z) ** 2 - (b.x - p.x) ** 2 - (b.z - p.z) ** 2);
     this.lights.forEach((l, i) => { const t = near[i]; if (!t) return; l.position.set(t.x, t.y + 2.2, t.z); const d = Math.hypot(t.x - p.x, t.z - p.z); l.intensity = lerp(22, 0, Math.min(1, Math.max(0, (d - 18) / 10))) * (0.9 + Math.sin(time * 11 + i * 2) * 0.08); });
     const a = this.motes.geometry.attributes.position as THREE.BufferAttribute; this.motes.position.copy(p);

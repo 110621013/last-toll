@@ -58,6 +58,7 @@ export const cathedral: LevelDef = {
     b.enemy('knight', 27.5, 25, -1.6); b.enemy('archer', 24, 23, -0.6);
     b.enemy('knight', 41, 27, -1.6); b.enemy('acolyte', 44, 31, -2);
 
+    b.chest('gun-4', 15, 40);
     b.rune('r-flow', 14.6, 50.6); b.rune('r-mend', 40, 24.6);
     b.item('c-stone', 'stone', 44.5, 23.5); b.item('c-shard', 'shard', 7, 41.5); b.item('c-emb', 'embers', 33, 54.6, 300); b.item('c-emb2', 'embers', 7, 25, 350);
     b.note(28.8, 57.4, '獻鐘的銘文', '「鐘為死者而鳴。\n代價由生者支付。」');

@@ -44,9 +44,9 @@ for(let i=0;i<6;i++){lv(i);g.enemies.forEach(e=>{if(!e.isBoss){e.dispose()}});g.
  const r2=walk((b.bossDoor.x+2)*2,(b.bossDoor.z-1.5)*2);adv(.3);ok(`L${i+1} boss start`,g.boss.awake&&g.lock===g.boss,r2);
  // 頭目自己打 25 秒，確認不會卡死且玩家會受傷
  let dmg=0,st=new Set();adv(25,()=>{if(P.hp<P.maxHp-1){dmg+=P.maxHp-P.hp;P.hp=P.maxHp}if(P.state==='broken')P.posture=0;st.add(g.boss.state)});ok(`L${i+1} boss fights`,dmg>60,`${dmg|0} ${[...st]}`);
- g.boss.receive(g.boss.hp*.6,0,0,0,0);adv(2.2);ok(`L${i+1} phase2`,g.boss.phase===2);const st2=new Set();adv(20,()=>{P.hp=P.maxHp;st2.add(g.boss.atkName)});names.push([...st2].join());
+ g.boss.receive(g.boss.hp*.6,0,0,0,0,true);adv(2.2);ok(`L${i+1} phase2`,g.boss.phase===2);const st2=new Set();adv(20,()=>{P.hp=P.maxHp;st2.add(g.boss.atkName)});names.push([...st2].join());
  ok(`L${i+1} boss in arena`,g.world.inArena(g.boss.pos.x,g.boss.pos.z));
- P.state='move';g.boss.receive(9999,0,0,0,0);adv(1.5);ok(`L${i+1} boss dead`,g.save.bosses.length===1&&g.world.exit.visible);
+ P.state='move';g.boss.receive(9999,0,0,0,0,true);adv(1.5);ok(`L${i+1} boss dead`,g.save.bosses.length===1&&g.world.exit.visible);
  const r3=walk(b.exit.x,b.exit.z+1);I.sim('interact');adv(.1);ok(`L${i+1} exit`,g.mode==='busy',r3);await new Promise(r=>setTimeout(r,1700));ok(`L${i+1} next`,i<5?g.save.level===i+1&&g.mode==='play':g.mode==='panel');
 }
 out.push(names.join(' | '));

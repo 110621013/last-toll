@@ -64,6 +64,7 @@ export const town: LevelDef = {
     b.enemy('crab', 29, 22, -1.6); b.enemy('jelly', 32, 24, 0);
     b.enemy('crab', 50, 36, -2); b.enemy('jelly', 42.6, 35.4, 0); b.enemy('jelly', 42.4, 29.4, 0); b.enemy('knight', 47, 17, 0);
 
+    b.chest('gun-5', 20, 21); b.chest('gun-6', 40, 28);
     b.rune('r-tide', 41.4, 32.6); b.rune('r-leap', 12.4, 16.8);
     b.item('t-shard', 'shard', 50.5, 15.2); b.item('t-emb', 'embers', 5.4, 22.6, 420); b.item('t-emb2', 'embers', 50.8, 29, 300); b.item('t-emb3', 'embers', 36.6, 38.6, 220);
     b.note(30.8, 55.8, '船票背面', '「船在鐘響後開。\n請耐心等候。」\n\n底下有人一天刻一筆，刻了兩千多筆。');

@@ -13,8 +13,8 @@ import { angDiff } from './core/math';
 import { FPS, backupSave, loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
 import { RUNES, WEAPONS, WEAPON_IDS, dropAt, reachedLevel, rollDrops, travelTo, toggleRune, upgradeSave, type RuneId, type WeaponId } from './weapons';
 import { FPS_BIND, Fps } from './fps/fps';
-import { GUN_IDS, type GunId } from './fps/guns';
-import { PARTS, SLOTS, autoFit, fit, partOf, variedDrops, type PartId, type Slot } from './fps/parts';
+import { GUNS, GUN_IDS, GUN_KEYS, gunIn, ownsGun, rollChests, type GunId } from './fps/guns';
+import { PARTS, SLOTS, autoFit, dress, fit, partOf, variedDrops, type PartId, type Slot } from './fps/parts';
 import { Fx } from './fx';
 import { setPainted, signal } from './signal';
 import { StylePass } from './style';
@@ -60,7 +60,7 @@ export class Game {
     // 沒有鎖定滑鼠時瀏覽器不會通知，Esc 要自己接
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
-      const gun = this.fps && this.mode === 'play' ? GUN_IDS[['Digit1', 'Digit2'].indexOf(e.code)] : undefined; if (gun) this.fps!.swap(gun);
+      const gun = this.fps && this.mode === 'play' ? GUN_IDS[GUN_KEYS.indexOf(e.code)] : undefined; if (gun) this.fps!.swap(gun);
       if (e.code === 'Escape' && this.mode === 'play') { if (!document.pointerLockElement) this.pause(); return; }
       const menu = this.input.keys.menu.includes(e.code);
       if (menu && this.mode === 'play') { e.preventDefault(); this.status(); return; }
@@ -95,6 +95,7 @@ export class Game {
     const up = upgradeSave(this.save);
     if (up) { backupSave(this.save); this.save = up.save; writeSave(this.save); }
     if (rollDrops(this.save, Math.random, this.fps ? variedDrops : undefined)) writeSave(this.save);
+    if (this.fps && rollChests(this.save)) writeSave(this.save);
     this.player.equip(); this.fps?.refit(); this.load(this.save.level); this.warm(); this.enter();
     if (up && (up.weapons || up.runes)) this.ui.toast(`進度已沿用，補上 ${up.weapons} 把武器、${up.runes} 枚符文。按 ${keyName(this.input.keys.menu[0] ?? '')} 可以更換`);
   }
@@ -113,10 +114,11 @@ export class Game {
 
   load(i: number) {
     this.world?.dispose(); this.fx.clear(); this.hazards.clear(); this.stain?.o.removeFromParent(); this.stain = undefined;
-    const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high', this.save.seed ? this.save.seed + i * 7919 : 0); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art, d.theme.fade ?? 0); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
+    const d = LEVELS[i]; setPainted((d.theme.style ?? 'stone') !== 'stone'); this.world = new World(d, this.scene, this.settings.quality === 'high', this.save.seed ? this.save.seed + i * 7919 : 0, FPS); this.renderer.toneMappingExposure = d.theme.exposure; const art = d.theme.style ?? 'stone'; this.style.setStyle(art, d.theme.fade ?? 0); if (this.bloom) this.bloom.enabled = art === 'stone'; document.body.dataset.art = d.theme.style ?? 'stone';
     this.fps?.clear(); this.flow = new Int16Array(d.w * d.h);
     for (const g of this.world.gates) if (this.save.opened.includes(g.def.id)) this.world.openGate(g, true);
     for (const [id, o] of this.world.items) if (this.save.taken.includes(id)) o.visible = false;
+    for (const id of this.world.chests.keys()) if (this.save.taken.includes(id)) this.world.openChest(id, true);
     this.respawn();
   }
   /** 重置敵人並把玩家放回鐘火 */
@@ -208,6 +210,10 @@ export class Game {
       this.player.applyStats(); const rune = i.kind === 'rune' ? RUNES[dropAt(this.save, i.id as RuneId)] : null, part = this.fps && rune ? partOf(dropAt(this.save, i.id as RuneId)) : undefined; if (part) { autoFit(this.save, part); this.fps!.refit(); }
       this.ui.toast(part ? `${SLOTS[PARTS[part].slot]}「${PARTS[part].name}」：${PARTS[part].text}。按 ${keyName(this.input.keys.menu[0] ?? '')} 更換` : rune ? `符文「${rune.ch}」：${rune.text}。在角色頁刻到武器上` : ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
     });
+    if (this.fps) for (const c of b.chests) if (!this.save.taken.includes(c.id)) near(c.x, c.z, '打開寶箱', () => {
+      const id = gunIn(this.save, c.id), had = ownsGun(this.save, id), F = this.fps!; this.save.taken.push(c.id); dress(this.save, id); this.world.openChest(c.id); this.audio.play('chest'); this.fx.burst(new THREE.Vector3(c.x, p.y + 0.6, c.z), 40, 0xffd070, 3, 0.1, 0.9);
+      F.refit(); if (!had) F.refill(id); F.swap(id); this.ui.toast(`獲得${GUNS[id].kind}「${GUNS[id].name}」：${GUNS[id].trait}`); this.ui.toast(`按 ${GUN_KEYS[GUN_IDS.indexOf(id)].slice(5)} 直接換到這把，按 ${keyName(this.input.keys.menu[0] ?? '')} 裝配件`); writeSave(this.save);
+    }, 0.55);
     if (this.stain) { const s = this.stain; near(s.x, s.z, '取回餘燼', () => { this.save.embers += s.n; s.o.removeFromParent(); this.stain = undefined; this.audio.play('pickup'); this.ui.toast(`取回餘燼 +${s.n}`); writeSave(this.save); }); }
     for (const g of this.world.gates) if (!g.open) {
       near(g.def.lx, g.def.lz, '拉下拉桿', () => { this.world.openGate(g); this.save.opened.push(g.def.id); writeSave(this.save); this.audio.play('gate'); this.cam.shake(0.25); this.flowCell = -1; this.ui.toast('捷徑已開啟'); });

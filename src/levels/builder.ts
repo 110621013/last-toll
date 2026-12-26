@@ -1,5 +1,6 @@
 import type { ArtStyle } from '../style';
 import { CELL, Grid } from '../world/grid';
+import type { ChestId } from '../fps/guns';
 import type { RuneId } from '../weapons';
 
 export type EnemyType = 'husk' | 'spear' | 'archer' | 'knight' | 'acolyte' | 'gravedigger' | 'severin' | 'elaine' | 'drowned' | 'crab' | 'jelly' | 'smith' | 'slag' | 'slaglet' | 'pourer' | 'echo' | 'faceless' | 'chime' | 'moren' | 'helga' | 'nameless';
@@ -9,6 +10,8 @@ export interface Prop { type: PropType; x: number; z: number; y: number; rot: nu
 export interface Gate { id: string; x: number; z: number; w: number; d: number; lx: number; lz: number }
 export type ItemKind = 'shard' | 'stone' | 'embers' | 'rune';
 export interface Item { id: string; kind: ItemKind; x: number; z: number; amount: number }
+/** 射擊模式的寶箱。yaw 是箱口的朝向 */
+export interface Chest { id: ChestId; x: number; z: number; yaw: number }
 export interface Note { x: number; z: number; title: string; text: string }
 export interface Rect { x: number; z: number; w: number; d: number }
 
@@ -51,6 +54,8 @@ export class LevelBuilder {
   gates: Gate[] = [];
   items: Item[] = [];
   notes: Note[] = [];
+  /** 只有射擊模式會擺出來，一般模式完全看不到也碰不到 */
+  chests: Chest[] = [];
   spawn = { x: 0, z: 0, yaw: Math.PI };
   bonfire = { x: 0, z: 0 };
   bossDoor: Rect = { x: 0, z: 0, w: 0, d: 0 };
@@ -110,5 +115,11 @@ export class LevelBuilder {
   }
   item(id: string, kind: ItemKind, x: number, z: number, amount = 1) { this.items.push({ id, kind, x: x * CELL, z: z * CELL, amount }); }
   rune(id: RuneId, x: number, z: number) { this.item(id, 'rune', x, z); }
+  /** 寶箱放在一格的角落，自動靠牆、背對牆 */
+  chest(id: ChestId, x: number, z: number) {
+    const wall = ([i, j]: number[]) => this.grid.cell(x + i, z + j)?.kind !== 'floor', side = [[0, -1], [1, 0], [-1, 0], [0, 1]], back = side.find(wall) ?? side[0], other = side.find((s) => s[0] * back[0] + s[1] * back[1] === 0 && wall(s)) ?? [0, 0];
+    // 岩壁腳邊會堆石頭，箱子要往外放才不會被埋住
+    const k = this.grid.cell(x + back[0], z + back[1])?.mat === 'rock' ? -0.9 : 1; this.chests.push({ id, x: (x + 0.5) * CELL + (back[0] * 0.5 + other[0] * 0.35) * k, z: (z + 0.5) * CELL + (back[1] * 0.5 + other[1] * 0.35) * k, yaw: Math.atan2(-back[0], -back[1]) });
+  }
   note(x: number, z: number, title: string, text: string) { this.notes.push({ x: x * CELL, z: z * CELL, title, text }); }
 }

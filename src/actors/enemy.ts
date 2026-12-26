@@ -409,7 +409,7 @@ export class Enemy {
     }
   }
 
-  receive(dmg: number, posture: number, x: number, z: number, knock: number, crit = false, heavy = false): 'hit' | 'guard' | 'none' {
+  receive(dmg: number, posture: number, x: number, z: number, knock: number, crit = false, heavy = false, ap = 0): 'hit' | 'guard' | 'none' {
     if (!this.alive || this.state === 'dormant' || (this.isBoss && this.state === 'roar') || this.hidden) return 'none';
     const g = this.g, front = Math.abs(angDiff(this.yaw, Math.atan2(x - this.pos.x, z - this.pos.z))) < 1.2;
     this.showBar = 5; this.lost = 0; dmg /= g.diff.hp;
@@ -426,7 +426,9 @@ export class Enemy {
     }
     // 重攻擊會把小怪的盾砸開
     if (heavy && this.guarding && !this.isBoss && this.steady <= 0) { this.guarding = false; g.audio.play('break', 0.5); }
-    if (this.guarding && front && !crit) {
+    // 射擊模式的穿甲彈：盾牌只能擋掉一部分
+    if (this.guarding && front && ap) dmg *= ap;
+    else if (this.guarding && front && !crit) {
       this.hp -= dmg * 0.12; if (this.hp <= 0) { this.die(); return 'hit'; } this.addPosture(posture * 0.9);
       g.fx.burst(this.center(new THREE.Vector3()), 14, 0xffd9a0, 5, 0.06, 0.3); g.audio.play('block');
       if (this.state === 'strafe') this.wait = Math.min(this.wait, 0.25);

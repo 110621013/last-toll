@@ -3,10 +3,11 @@ import { loadSettings, newSave } from '../src/core/save';
 import { ENEMIES } from '../src/actors/defs';
 import { Input } from '../src/core/input';
 import { FPS_MOVES } from '../src/fps/bosses';
-import { GUNS } from '../src/fps/guns';
-import { PARTS, PART_IDS, SLOT_IDS, autoFit, fit, loadout, mods, partOf, variedDrops } from '../src/fps/parts';
+import { CHESTS, CHEST_IDS, GUNS, GUN_IDS, gunIn, ownedGuns, ownsGun, rollChests, type GunId } from '../src/fps/guns';
+import { PARTS, PART_IDS, SLOT_IDS, autoFit, dress, fit, fits, loadout, mods, partOf, variedDrops, type PartId } from '../src/fps/parts';
 import { RUNES, RUNE_IDS, rollDrops } from '../src/weapons';
-import type { EnemyType } from '../src/levels/builder';
+import { LEVELS } from '../src/levels';
+import { LevelBuilder, type EnemyType } from '../src/levels/builder';
 
 it('每把槍的後座循環點在清單內，前段一定往上', () => {
   for (const g of Object.values(GUNS)) { expect(g.loop).toBeLessThan(g.recoil.length); for (const [up] of g.recoil.slice(0, 6)) expect(up).toBeGreaterThan(0.3); }
@@ -64,4 +65,24 @@ describe('槍械配件', () => {
 });
 it('配件隨機分配時，同一關不會拿到同一種槽', () => {
   for (let k = 0; k < 50; k++) { const s = newSave(); rollDrops(s, Math.random, variedDrops); for (let l = 0; l < 6; l++) expect(new Set(RUNE_IDS.filter((r) => RUNES[r].level === l).map((r) => PARTS[partOf(s.drops![r]!)!].slot)).size).toBe(2); }
+});
+describe('寶箱與新槍', () => {
+  it('每個寶箱一把不同的槍，涵蓋所有不是開局就有的槍', () => { expect([...Object.values(CHESTS), 'ak', 'm4'].sort()).toEqual([...GUN_IDS].sort()); expect(LEVELS.flatMap((d) => new LevelBuilder(d).chests.map((c) => c.id)).sort()).toEqual([...CHEST_IDS].sort()); });
+  it('沒開寶箱不能用，開了才有；舊存檔照樣能分配', () => {
+    const s = newSave(); expect(ownedGuns(s)).toEqual(['ak', 'm4']); for (let k = 0; k < 30; k++) { const q = newSave(); q.taken = ['r-keen']; expect(rollChests(q)).toBe(true); expect(new Set(CHEST_IDS.map((c) => gunIn(q, c))).size).toBe(8); expect(rollChests(q)).toBe(false); }
+    s.chests = { 'gun-1': 'm249' }; rollChests(s); expect(gunIn(s, 'gun-1')).toBe('m249'); expect(new Set(CHEST_IDS.map((c) => gunIn(s, c))).size).toBe(8); s.taken.push('gun-1'); expect(ownsGun(s, 'm249')).toBe(true); expect(ownsGun({ ...newSave(), cheat: true }, 'm700')).toBe(true);
+  });
+  it('配件照各槍的規格限制', () => {
+    const s = { ...newSave(), cheat: true }, m = (g: GunId, ...p: PartId[]) => { s.parts = {}; for (const q of p) fit(s, g, PARTS[q].slot, q); return mods(s, g); };
+    expect(fits('val', 'silencer')).toBe(false); expect(fits('mp7', 'vertical')).toBe(false); expect(fits('m700', 'triangle')).toBe(false); expect(fits('spear', 'mag60')).toBe(false); expect(fits('m249', 'mag45')).toBe(false);
+    for (const g of GUN_IDS) { expect(m(g).mag).toBe(GUNS[g].mags[0]); if (GUNS[g].mags[1]) expect(m(g, 'mag45').mag).toBe(GUNS[g].mags[1]); if (GUNS[g].mags[2]) expect(m(g, 'mag60').mag).toBe(GUNS[g].mags[2]); if (GUNS[g].no) for (const q of PART_IDS) if (GUNS[g].no![PARTS[q].slot]) expect(fits(g, q)).toBe(false); }
+    expect(m('m700').zoom).toBe(9); expect(m('m700', 'reddot').zoom).toBe(1); expect(m('m700', 'scope').zoom).toBe(4); expect(m('val').quiet).toBe(true); expect(m('ak').zoom).toBe(1);
+  });
+  it('拿到新槍會裝上已有的配件，狙擊槍的原廠倍鏡不會被換掉', () => { const s = newSave(); s.chests = { ...CHESTS }; s.taken.push(PARTS.reddot.rune, PARTS.red.rune, 'gun-1', 'gun-4'); dress(s, 'mp5'); dress(s, 'm110'); expect(loadout(s, 'mp5')).toEqual({ sight: 'reddot', laser: 'red' }); expect(loadout(s, 'm110')).toEqual({ laser: 'red' }); });
+  it('沒有一把槍全面勝過另一把：每彈匣循環的每秒傷害落在合理範圍', () => { for (const g of GUN_IDS) { const G = GUNS[g], n = G.mags[0], v = (G.dmg * n) / ((n * 60) / G.rpm + G.reload); expect(v, `${g} ${v.toFixed(1)}`).toBeGreaterThan(38); expect(v, `${g} ${v.toFixed(1)}`).toBeLessThan(68); } });
+  it('寶箱走得到、不擋路、不卡東西', () => {
+    for (const d of LEVELS) { const b = new LevelBuilder(d), g = b.grid; for (const k of b.gates) for (let z = k.z; z < k.z + k.d; z++) for (let x = k.x; x < k.x + k.w; x++) g.blocked.add(g.idx(x, z)); const at = (o: { x: number; z: number }) => g.idx(Math.floor(o.x / 2), Math.floor(o.z / 2)), f = g.flow(b.spawn.x, b.spawn.z, 'player');
+      for (const c of b.chests) { expect(f[at(c)], c.id).toBeGreaterThan(0); for (const o of [...b.items, ...b.notes, ...b.enemies, b.bonfire, ...b.gates.map((k) => ({ x: k.lx, z: k.lz }))]) expect(Math.hypot(o.x - c.x, o.z - c.z), c.id).toBeGreaterThan(1.3); for (const s of g.solids) expect(Math.hypot(s.x - c.x, s.z - c.z), c.id).toBeGreaterThan(s.r + 0.6); g.blocked.add(at(c)); }
+      const h = g.flow(b.spawn.x, b.spawn.z, 'player'); for (const o of [...b.items, ...b.notes, b.boss, ...b.gates.map((k) => ({ x: k.lx, z: k.lz }))]) expect(h[at(o)], d.id).toBeGreaterThanOrEqual(0); }
+  });
 });

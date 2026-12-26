@@ -7,40 +7,23 @@ import type { Enemy } from '../actors/enemy';
 import { paint } from '../actors/rig';
 import { signal } from '../signal';
 import { glowTex } from '../world/textures';
-import { LINE, MOUNT, REACH, ironSight, partMesh } from './attach';
-import { BARE, GUNS, GUN_IDS, type GunDef, type GunId } from './guns';
+import { IRON, LINE, REACH, ironSight, partMesh } from './attach';
+import { BARE, GUNS, GUN_IDS, ownedGuns, ownsGun, type GunDef, type GunId } from './guns';
+import { MOUNT, bx, shape } from './models';
 import { PART_IDS, loadout, mods, type Mods, type PartId, type Slot } from './parts';
 
 const RAD = Math.PI / 180, V = () => new THREE.Vector3();
-const bx = (w: number, h: number, d: number, c: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => paint(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
-/** 沿槍管方向（-z）的圓柱 */
-const tube = (r: number, l: number, c: number, y: number, z: number, x = 0, s = 10) => paint(new THREE.CylinderGeometry(r, r, l, s), c, x, y, z, Math.PI / 2);
-
 /** 兩點之間的一段手臂 */
 const limb = (a: [number, number, number], b: [number, number, number], r0: number, r1: number, c: number) => {
   const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), g = new THREE.CylinderGeometry(r1, r0, d.length(), 7);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); const m = p.lerp(q, 0.5); return paint(g, c, m.x, m.y, m.z);
 };
-/** 槍的模型：原點在握把，槍口朝 -z。sight 是瞄準線高度，muzzle 是槍口位置 */
-function build(id: GunId) {
-  const steel = 0x2c2e32, dark = 0x1a1b1e, wood = 0x8a4a22, wood2 = 0x6e3818;
-  if (id === 'ak') return {
-    body: [bx(0.05, 0.075, 0.3, steel, 0, 0.055, -0.1), bx(0.046, 0.03, 0.27, 0x3a3d42, 0, 0.103, -0.09), bx(0.052, 0.012, 0.3, dark, 0, 0.02, -0.1), bx(0.056, 0.05, 0.2, wood, 0, 0.055, -0.36), bx(0.044, 0.03, 0.18, wood2, 0, 0.1, -0.35), tube(0.0125, 0.34, dark, 0.068, -0.6), tube(0.011, 0.22, steel, 0.104, -0.42), bx(0.03, 0.05, 0.03, dark, 0, 0.09, -0.52), bx(0.007, 0.07, 0.007, dark, 0, 0.13, -0.7), bx(0.005, 0.045, 0.012, dark, 0.017, 0.133, -0.7), bx(0.005, 0.045, 0.012, dark, -0.017, 0.133, -0.7), bx(0.034, 0.012, 0.014, dark, 0, 0.105, -0.7), tube(0.018, 0.07, dark, 0.068, -0.78), bx(0.03, 0.03, 0.05, dark, 0, 0.128, -0.22), bx(0.011, 0.012, 0.01, dark, 0.0125, 0.147, -0.21), bx(0.011, 0.012, 0.01, dark, -0.0125, 0.147, -0.21), bx(0.038, 0.11, 0.05, wood2, 0, -0.045, 0.03, -0.35), bx(0.006, 0.03, 0.05, dark, 0, -0.012, -0.045), bx(0.04, 0.075, 0.22, wood, 0, 0.03, 0.17, 0.12), bx(0.042, 0.11, 0.03, dark, 0, 0.0, 0.285, 0.12), bx(0.022, 0.012, 0.05, 0x9a9ea4, 0.034, 0.085, -0.06)],
-    mag: [bx(0.032, 0.09, 0.066, 0x33363a, 0, -0.02, -0.14, 0.12), bx(0.032, 0.09, 0.066, 0x33363a, 0, -0.095, -0.158, 0.32), bx(0.032, 0.07, 0.066, 0x33363a, 0, -0.158, -0.188, 0.52)],
-    sight: 0.165, muzzle: [0, 0.068, -0.83], left: [0, 0.02, -0.36],
-  };
-  return {
-    body: [bx(0.046, 0.07, 0.25, 0x26282c, 0, 0.055, -0.09), bx(0.036, 0.02, 0.29, dark, 0, 0.099, -0.1), ...[0, 1, 2, 3, 4, 5, 6].map((k) => bx(0.04, 0.008, 0.016, 0x34373c, 0, 0.112, 0.02 - k * 0.036)), tube(0.031, 0.25, 0x222428, 0.062, -0.35, 0, 8), ...[0, 1, 2, 3, 4].map((k) => tube(0.0335, 0.016, 0x303338, 0.062, -0.255 - k * 0.046, 0, 8)), tube(0.0115, 0.24, dark, 0.062, -0.58), tube(0.017, 0.06, 0x141517, 0.062, -0.72),
-      bx(0.036, 0.105, 0.045, dark, 0, -0.045, 0.025, -0.3), bx(0.006, 0.028, 0.05, dark, 0, -0.01, -0.045), tube(0.016, 0.16, dark, 0.055, 0.11), bx(0.036, 0.075, 0.12, 0x26282c, 0, 0.035, 0.2), bx(0.038, 0.105, 0.022, dark, 0, 0.025, 0.268), bx(0.03, 0.012, 0.03, 0x7a7e84, 0, 0.1, 0.03)],
-    mag: [bx(0.028, 0.1, 0.06, 0x3a3d42, 0, -0.03, -0.13, 0.06), bx(0.028, 0.08, 0.06, 0x3a3d42, 0, -0.112, -0.138, 0.16)],
-    sight: 0.15, muzzle: [0, 0.062, -0.76], left: [0, 0.015, -0.35],
-  };
-}
-type Model = { parts: Partial<Record<PartId, THREE.Group>>; iron?: THREE.Group; magMesh: THREE.Mesh; tip: THREE.Vector3; root: THREE.Group; mag: THREE.Group; sight: number; muzzle: THREE.Object3D; hand: THREE.Group; home: THREE.Vector3 };
+type Model = { act?: THREE.Group; grab: THREE.Vector3; eye: number; grow: [[number, number], [number, number]]; parts: Partial<Record<PartId, THREE.Group>>; iron?: THREE.Group; magMesh: THREE.Mesh; tip: THREE.Vector3; root: THREE.Group; mag: THREE.Group; sight: number; muzzle: THREE.Object3D; hand: THREE.Group; home: THREE.Vector3 };
 
 /** 第一人稱射擊：開火、後座、換彈、槍的動作、命中判定。人物移動沿用 Player，沒有翻滾和格擋，左 Shift 是衝刺 */
 export class Fps {
-  id: GunId; ammo: Record<GunId, number> = { ak: 30, m4: 30 };
+  id: GunId; ammo = Object.fromEntries(GUN_IDS.map((g) => [g, GUNS[g].mags[0]])) as Record<GunId, number>; private last: GunId = 'm4';
+  /** 剛換槍時在畫面上列出手上有哪些槍 */ rackT = 0;
   /** 目前這把槍裝上配件後的倍率，以及各槽裝了什麼 */
   mod!: Mods; kit: Partial<Record<Slot, PartId>> = {};
   /** 可調倍率鏡目前的倍率 */
@@ -61,17 +44,18 @@ export class Fps {
     this.id = g.settings.gun ?? 'ak'; const cam = g.cam.cam; g.scene.add(cam); cam.add(this.vm, this.light); this.vm.scale.setScalar(0.3); this.light.position.set(0.15, 0.25, -1.7);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, flatShading: true }), cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
     const mk = (id: GunId): Model => {
-      const d = build(id), root = new THREE.Group(), mag = new THREE.Group(), hand = new THREE.Group(), muzzle = new THREE.Object3D(); muzzle.position.set(...(d.muzzle as [number, number, number]));
+      const d = shape(id), root = new THREE.Group(), mag = new THREE.Group(), hand = new THREE.Group(), muzzle = new THREE.Object3D(); muzzle.position.set(...d.muzzle);
       const glove = 0x2a2320, sleeve = 0x33404a, brace = 0x4c5058;
       const magMesh = new THREE.Mesh(mergeGeometries(d.mag), mat); root.add(new THREE.Mesh(mergeGeometries(d.body), mat), mag, hand, muzzle); mag.add(magMesh);
       const parts: Model['parts'] = {}; for (const p of PART_IDS) { const q = partMesh(id, p, mat); if (q) { q.visible = false; parts[p] = q; root.add(q); } }
-      const iron = id === 'm4' ? ironSight(mat) : undefined; if (iron) root.add(iron);
+      const iron = GUNS[id].scope ? partMesh(id, 'scope', mat)! : d.iron ? ironSight(mat, MOUNT[id].rail[0], d.iron) : undefined; if (iron) root.add(iron);
+      const act = d.act ? new THREE.Group() : undefined; if (act) { act.add(new THREE.Mesh(mergeGeometries(d.act!), mat)); root.add(act); }
       // 右手握把、左手托護木，袖子延伸到畫面外
       root.add(new THREE.Mesh(mergeGeometries([bx(0.075, 0.07, 0.075, glove, 0.004, -0.045, 0.03, -0.3), bx(0.02, 0.022, 0.07, glove, 0.034, 0.0, -0.03), limb([0.01, -0.06, 0.05], [0.07, -0.17, 0.22], 0.036, 0.046, brace), limb([0.07, -0.17, 0.22], [0.16, -0.32, 0.46], 0.052, 0.064, sleeve)]), cloth));
-      hand.add(new THREE.Mesh(mergeGeometries([bx(0.085, 0.05, 0.1, glove, 0, -0.03, 0), bx(0.02, 0.055, 0.085, glove, 0.043, 0.005, 0), bx(0.02, 0.05, 0.04, glove, -0.043, 0.005, 0.01), limb([-0.005, -0.045, 0.02], [-0.07, -0.16, 0.17], 0.034, 0.046, brace), limb([-0.07, -0.16, 0.17], [-0.2, -0.4, 0.5], 0.052, 0.07, sleeve)]), cloth)); hand.position.set(...(d.left as [number, number, number]));
-      root.visible = false; this.vm.add(root); return { parts, iron, magMesh, tip: muzzle.position.clone(), root, mag, sight: d.sight, muzzle, hand, home: hand.position.clone() };
+      hand.add(new THREE.Mesh(mergeGeometries([bx(0.085, 0.05, 0.1, glove, 0, -0.03, 0), bx(0.02, 0.055, 0.085, glove, 0.043, 0.005, 0), bx(0.02, 0.05, 0.04, glove, -0.043, 0.005, 0.01), limb([-0.005, -0.045, 0.02], [-0.07, -0.16, 0.17], 0.034, 0.046, brace), limb([-0.07, -0.16, 0.17], [-0.2, -0.4, 0.5], 0.052, 0.07, sleeve)]), cloth)); hand.position.set(...d.left);
+      root.visible = false; this.vm.add(root); return { act, grab: new THREE.Vector3(...d.grab), eye: d.eye ?? -0.42, grow: d.grow ?? [[1, 1.36], [1.75, 1.32]], parts, iron, magMesh, tip: muzzle.position.clone(), root, mag, sight: d.sight ?? MOUNT[id].rail[0] + (GUNS[id].scope ? LINE.scope : IRON), muzzle, hand, home: hand.position.clone() };
     };
-    this.models = { ak: mk('ak'), m4: mk('m4') };
+    this.models = Object.fromEntries(GUN_IDS.map((g) => [g, mk(g)])) as Record<GunId, Model>;
     this.flash = new THREE.Sprite(signal(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc070, transparent: true, depthWrite: false, fog: false }))); this.flash.visible = false; this.vm.add(this.flash);
     for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 1), signal(new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, depthWrite: false, fog: false }))); m.visible = false; m.frustumCulled = false; g.scene.add(m); this.tracers.push({ m, t: 0 }); }
     const brass = new THREE.MeshStandardMaterial({ color: 0xc89a40, metalness: 0.7, roughness: 0.35 }), sg = new THREE.CylinderGeometry(0.0032, 0.0032, 0.02, 6);
@@ -83,42 +67,45 @@ export class Fps {
   }
   /** 依存檔重新套用配件：數值、模型、瞄準線、槍口位置 */
   refit() {
-    const s = this.g.save; this.kit = loadout(s, this.id); this.mod = mods(s, this.id); if (this.kit.sight !== 'scope') this.zoom = 1;
-    for (const id of GUN_IDS) { const M = this.models[id], k = loadout(s, id), on = new Set(Object.values(k)); for (const [p, o] of Object.entries(M.parts)) o.visible = on.has(p as PartId); if (M.iron) M.iron.visible = !k.sight; const big = k.mag === 'mag60' ? [1.75, 1.32] : k.mag === 'mag45' ? [1, 1.36] : [1, 1]; M.magMesh.scale.set(big[0], big[1], 1); M.muzzle.position.copy(M.tip); M.muzzle.position.z -= (k.muzzle && REACH[k.muzzle]) || 0; this.ammo[id] = Math.min(this.ammo[id], mods(s, id).mag); }
+    const s = this.g.save; if (!ownsGun(s, this.id)) this.id = 'ak'; if (this.last === this.id || !ownsGun(s, this.last)) this.last = this.id === 'ak' ? 'm4' : 'ak'; this.kit = loadout(s, this.id); this.mod = mods(s, this.id); this.zoom = clamp(this.zoom, this.mod.zoomMin, this.mod.zoom);
+    for (const id of GUN_IDS) { const M = this.models[id], k = loadout(s, id), on = new Set(Object.values(k)); for (const [p, o] of Object.entries(M.parts)) o.visible = on.has(p as PartId); if (M.iron) M.iron.visible = !k.sight; const big = k.mag === 'mag60' ? M.grow[1] : k.mag === 'mag45' ? M.grow[0] : [1, 1]; M.magMesh.scale.set(big[0], big[1], 1); M.muzzle.position.copy(M.tip); M.muzzle.position.z -= (k.muzzle && REACH[k.muzzle]) || 0; this.ammo[id] = Math.min(this.ammo[id], mods(s, id).mag); }
     const c = this.kit.laser === 'blue' ? 0x3a8cff : 0xff3020; this.dot.material.color.set(c);
   }
   /** 換彈秒數、開鏡到定位約需幾秒 */
   get reloadTime() { return this.def.reload * this.mod.reload; }
   get adsTime() { return 2.6 / (BARE.ads * this.mod.ads); }
-  get scoped() { return this.kit.sight === 'scope'; }
+  get scoped() { return this.mod.zoom > 1; }
   /** 開鏡後的視野。1 倍和其他瞄具一樣，倍率越高越窄 */
   get fovAds() { return this.scoped ? Math.atan(Math.tan(FOV_ADS * RAD / 2) / this.zoom) * 2 / RAD : FOV_ADS; }
   /** 滾輪：用倍鏡開鏡時調倍率，平常換槍。觸控板會連續送出很多格，所以限制頻率 */
   wheel(d: number) {
     if (this.g.input.held('heavy')) { if (this.scoped) this.setZoom(this.zoom - d * 0.5); return; }
-    const n = performance.now(); if (n - this.wheelT < 220) return; this.wheelT = n; this.swap();
+    const n = performance.now(); if (n - this.wheelT < 220) return; this.wheelT = n; this.next(d);
   }
-  private setZoom(z: number) { const v = clamp(z, 1, this.mod.zoom); if (v !== this.zoom) { this.zoom = v; this.g.audio.play('case', 1.4); } }
-  /** 側鍵或 V：直接在 1 倍與最大倍率間切換 */
-  flip() { if (this.g.mode === 'play' && this.scoped) this.setZoom(this.zoom > 1 ? 1 : this.mod.zoom); }
+  private setZoom(z: number) { const v = clamp(z, this.mod.zoomMin, this.mod.zoom); if (v !== this.zoom) { this.zoom = v; this.g.audio.play('case', 1.4); } }
+  /** 側鍵或 V：直接在最小與最大倍率間切換 */
+  flip() { if (this.g.mode === 'play' && this.scoped) this.setZoom(this.zoom > this.mod.zoomMin ? this.mod.zoomMin : this.mod.zoom); }
   get def(): GunDef { return GUNS[this.id]; }
   get busy() { return this.reloadT > 0 || this.drawT > 0; }
   /** 目前總擴散（度），準星大小就是它 */
   get spread() { const p = this.g.player, s = this.def.spread, m = this.mod, v = Math.hypot(p.vel.x, p.vel.z), hip = lerp(m.hip, 1, this.ads); return (s.base + this.bloom + (p.grounded ? s.move * lerp(m.move, 1, this.ads) * clamp((v - 1.2) / 4, 0, 1) : 4)) * hip * (1 - this.ads * 0.72); }
   /** 移動速度倍率：瞄準與開火時變慢 */
-  get pace() { return (1 - this.ads * 0.42 * this.mod.aimPace) * (this.since < 0.15 ? 0.82 : 1); }
+  get pace() { return (this.def.walk ?? 1) * (1 - this.ads * 0.42 * this.mod.aimPace) * (this.since < 0.15 ? 0.82 : 1); }
   clear() { const m = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < 60; i++) this.holes.setMatrixAt(i, m); this.holes.instanceMatrix.needsUpdate = true; this.shells.forEach((s) => { s.t = 0; s.m.visible = false; }); this.tracers.forEach((t) => { t.t = 0; t.m.visible = false; }); }
   /** 鐘火歇息或重生：補滿彈匣 */
-  refill() { for (const id of GUN_IDS) this.ammo[id] = mods(this.g.save, id).mag; this.reloadT = 0; this.rx = this.ry = this.tx = this.ty = 0; }
-  swap(id: GunId = this.id === 'ak' ? 'm4' : 'ak') { if (id === this.id) return; this.id = id; this.refit(); this.reloadT = 0; this.drawT = this.def.draw; this.shots = 0; this.g.settings.gun = id; this.g.saveSettings(); this.g.audio.play('bolt', 0.7); }
+  refill(only?: GunId) { if (only) { this.ammo[only] = mods(this.g.save, only).mag; return; } for (const id of GUN_IDS) this.ammo[id] = mods(this.g.save, id).mag; this.reloadT = 0; this.rx = this.ry = this.tx = this.ty = 0; }
+  /** 換到下一把手上有的槍 */
+  next(d = 1) { const l = ownedGuns(this.g.save); this.swap(l[(l.indexOf(this.id) + d + l.length) % l.length]); }
+  /** 不指定就換回上一把 */
+  swap(id: GunId = this.last) { if (id === this.id || !ownsGun(this.g.save, id)) return; this.last = this.id; this.id = id; this.zoom = 1; this.rackT = 1.8; this.cd = 0; this.refit(); this.reloadT = 0; this.drawT = this.def.draw; this.shots = 0; this.g.settings.gun = id; this.g.saveSettings(); this.g.audio.play('bolt', 0.7); }
   private reload() { if (this.busy || this.ammo[this.id] >= this.mod.mag) return; this.reloadT = this.reloadTime; this.filled = false; this.stage = 0; }
 
   /** 想開槍或開鏡時不能衝刺，跑步會自動停下來 */
   get shooting() { const i = this.g.input; return !this.busy && (i.held('light') || i.held('heavy')); }
   /** 每個物理步呼叫：開火節奏與後座 */
   step(dt: number) {
-    const g = this.g, i = g.input, p = g.player, D = this.def; this.cd -= dt; this.since += dt; if (this.drawT > 0) this.drawT -= dt;
-    if (i.take('lock')) this.swap(); if (i.take('guard')) this.reload();
+    const g = this.g, i = g.input, p = g.player, D = this.def; this.cd -= dt; this.since += dt; this.rackT -= dt; if (D.bolt && this.since < 1 && this.since >= 0.28 && this.since - dt < 0.28 && !this.busy) g.audio.play('bolt', 0.8); if (this.drawT > 0) this.drawT -= dt;
+    if (i.take('lock')) { if (g.touch.on) this.next(); else this.swap(); } if (i.take('guard')) this.reload();
     const able = p.state === 'move' && !p.sprinting && !p.dead;
     if (this.reloadT > 0 && !p.dead) {
       this.reloadT -= dt; const u = 1 - this.reloadT / this.reloadTime, at = [[0.18, 'magOut'], [0.55, 'magIn'], [0.8, 'bolt']] as const;
@@ -126,11 +113,11 @@ export class Fps {
       if (!this.filled && u >= 0.6) { this.filled = true; this.ammo[this.id] = this.mod.mag; }
     }
     const aim = able && !this.busy && i.held('heavy'); this.ads += (+aim - this.ads) * damp(aim ? BARE.ads * this.mod.ads : 15, dt); i.take('heavy');
-    const want = i.held('light') || i.peek('light');
+    const want = D.semi ? i.peek('light') : i.held('light') || i.peek('light');
     if (able && !this.busy && want) {
       if (this.ammo[this.id] <= 0) this.reload();
-      else while (this.cd <= 0 && this.ammo[this.id] > 0) { this.fire(); this.cd = Math.max(this.cd, -dt) + 60 / D.rpm; }
-      i.take('light');
+      else while (this.cd <= 0 && this.ammo[this.id] > 0) { this.fire(); this.cd = Math.max(this.cd, -dt) + 60 / D.rpm; if (D.semi) { i.take('light'); break; } }
+      if (!D.semi) i.take('light');
     }
     if (this.ammo[this.id] <= 0 && !this.busy && able) { if ((this.autoT += dt) > 0.22) this.reload(); } else this.autoT = 0;
     if (this.since > 60 / D.rpm * 1.4) { this.tx *= 1 - damp(D.settle * this.mod.settle, dt); this.ty *= 1 - damp(D.settle * this.mod.settle, dt); this.shots = Math.max(0, this.shots - dt * 22); this.bloom *= 1 - damp(9 * this.mod.settle, dt); }
@@ -142,8 +129,8 @@ export class Fps {
     if (!this.shots) g.observe('light'); const sp = this.spread * RAD; this.ammo[this.id]--; this.since = 0;
     // 方向以目前畫面中心為準，所以壓槍就是把準星拉回來
     const cam = g.cam.cam; cam.updateMatrixWorld(); const o = cam.getWorldPosition(V()), a = rand(Math.PI * 2), r = Math.sqrt(Math.random()) * sp, d = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, -1).normalize().transformDirection(cam.matrixWorld);
-    this.shots++; this.tx += up * RAD * k * this.mod.up * rand(0.9, 1.1); this.ty += side * RAD * k * this.mod.side + rand(-0.08, 0.08) * RAD; this.bloom = Math.min(D.spread.max, this.bloom + D.spread.shot);
-    this.kick = Math.min(1.5, this.kick + 1); this.roll += rand(-1, 1) * 0.02; this.flashT = 0.045; g.audio.play(this.mod.quiet ? 'hush' : D.sfx); g.cam.shake(0.018); g.alarm(this.mod.noise);
+    this.shots++; this.tx += up * RAD * k * this.mod.up * rand(0.9, 1.1); this.ty += side * RAD * k * this.mod.side + rand(-0.08, 0.08) * RAD; this.bloom = D.steady && this.shots > 6 ? Math.max(-0.6, this.bloom - 0.07) : Math.min(D.spread.max, this.bloom + D.spread.shot);
+    this.kick = Math.min(1.5, this.kick + 1); this.roll += rand(-1, 1) * 0.02; this.flashT = 0.045; g.audio.play(this.mod.quiet ? 'hush' : D.sfx); g.cam.shake(D.bolt ? 0.05 : 0.018); g.alarm(this.mod.noise);
     const end = this.trace(o, d); this.tracer(end); this.shell();
   }
   private tracer(to: THREE.Vector3) { const from = this.models[this.id].muzzle.getWorldPosition(V()), t = this.tracers[this.ti = (this.ti + 1) % 8], l = from.distanceTo(to); if (l < 2) return; from.lerp(to, Math.min(0.5, 1.2 / l)); t.m.position.copy(from).lerp(to, 0.5); t.m.scale.set(1, 1, from.distanceTo(to)); t.m.lookAt(to); t.m.visible = true; t.t = 0.055; }
@@ -172,12 +159,15 @@ export class Fps {
     const hits: { e: Enemy; t: number; head: boolean }[] = []; for (const e of g.enemies) { if (!e.alive || e.hidden) continue; const h = this.hitbox(e, o, d); if (h && h.t < wall) hits.push({ e, ...h }); }
     hits.sort((a, b) => a.t - b.t);
     const shot = g.hazards.shootDown(o, d, Math.min(wall, hits[0]?.t ?? 90)); if (shot !== null) { this.mark = { t: 0.12, kill: false, head: false }; return o.clone().addScaledVector(d, shot); }
+    let left = D.pierce ?? 0;
     for (const { e, t, head } of hits) {
       const at = o.clone().addScaledVector(d, t); if (e.lit) { g.fx.burst(at, 6, 0xffc070, 3, 0.07, 0.25); return at; }
-      const res = e.receive(D.dmg * g.player.atkMul * (e.isBoss ? 0.65 * (head ? 1 + (D.head - 1) * 0.5 : 1) : head ? D.head : 1), D.posture * (1 + g.player.bonus.posture) * (head ? 2 : 1), o.x, o.z, 0.12); if (res === 'none') continue;
+      const F = D.fall, far = F ? lerp(1, F[2], clamp((t - F[0]) / (F[1] - F[0]), 0, 1)) : 1, sly = D.sneak && !e.awake && !e.isBoss ? D.sneak : 1;
+      const res = e.receive(D.dmg * far * sly * g.player.atkMul * (e.isBoss ? 0.65 * (head ? 1 + (D.head - 1) * 0.5 : 1) : head ? D.head : 1), D.posture * (1 + g.player.bonus.posture) * (head ? 2 : 1), o.x, o.z, 0.12, false, false, D.ap ?? 0); if (res === 'none') continue;
       if (res === 'guard') { g.fx.burst(at, 8, 0xffe0a0, 4, 0.05, 0.25); return at; }
       g.fx.burst(at, head ? 18 : 9, 0xc03820, head ? 4.5 : 3, 0.07, 0.4); if (head) g.fx.burst(at, 6, 0xffe8c0, 5, 0.05, 0.2);
-      this.mark = { t: 0.22, kill: !e.alive, head }; g.audio.play(!e.alive ? 'ding' : head ? 'head' : 'tick'); if (!e.alive) g.ui.kill(D.name, e.def.name, head); return at;
+      this.mark = { t: 0.22, kill: !e.alive, head }; g.audio.play(!e.alive ? 'ding' : head ? 'head' : 'tick'); if (!e.alive) g.ui.kill(D.name, e.def.name, head);
+      if (e.isBoss || left-- <= 0) return at;
     }
     const at = o.clone().addScaledVector(d, wall); if (wall < 89) this.impact(at, d, prop); return at;
   }
@@ -194,12 +184,12 @@ export class Fps {
     const g = this.g, c = g.cam.cam, o = c.position.clone(), d = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), grid = g.world.grid, p = V(); let t = 60;
     for (let k = 0.4; k < 60; k += 0.4) { p.copy(o).addScaledVector(d, k); if (grid.visualAt(p.x, p.z) > p.y) { let a = k - 0.4, b = k; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; p.copy(o).addScaledVector(d, m); if (grid.visualAt(p.x, p.z) > p.y) b = m; else a = m; } t = a; break; } }
     for (const e of g.enemies) if (e.alive && !e.hidden) { const h = this.hitbox(e, o, d); if (h && h.t < t) t = h.t; }
-    this.dot.position.copy(o).addScaledVector(d, Math.max(0.3, t - 0.06)); this.dot.scale.setScalar(0.045 + t * 0.008);
+    this.dot.position.copy(o).addScaledVector(d, Math.max(0.3, t - 0.06)); this.dot.scale.setScalar(0.0225 + t * 0.004);
   }
   /** 每幀呼叫：槍的位置、晃動、換彈動作、火光。要在鏡頭更新之後 */
   frame(dt: number) {
     const g = this.g, p = g.player, c = g.cam, show = g.mode !== 'title' && !p.dead && p.state !== 'rest'; this.vm.visible = show; this.mark.t -= dt;
-    for (const id of ['ak', 'm4'] as const) this.models[id].root.visible = id === this.id;
+    for (const id of GUN_IDS) this.models[id].root.visible = id === this.id;
     for (const t of this.tracers) if (t.m.visible) { t.t -= dt; t.m.material.opacity = Math.max(0, t.t / 0.055) * 0.75; if (t.t <= 0) t.m.visible = false; }
     for (const s of this.shells) if (s.m.visible) { s.t -= dt; s.v.y -= 9.8 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.spin * dt; s.m.rotation.z += s.spin * 0.6 * dt; const y = g.world.grid.visualAt(s.m.position.x, s.m.position.z); if (s.m.position.y < y + 0.02 && s.v.y < 0) { s.m.position.y = y + 0.02; if (s.v.y < -1.5) g.audio.play('case', 0.5); s.v.multiplyScalar(0.35); s.v.y *= -1; } if (s.t <= 0) s.m.visible = false; }
     // 倍鏡開到底時改用整個畫面的鏡筒，槍本身先藏起來
@@ -220,14 +210,16 @@ export class Fps {
       const tilt = sm(env(0, 0.95, 0.13)); rz = -0.42 * tilt; ry = 0.22 * tilt; rx = 0.2 * tilt; oy = -0.035 * tilt;
       const out = sm(clamp((u - 0.17) / 0.12, 0, 1)), back = sm(clamp((u - 0.4) / 0.16, 0, 1)), off = out * (1 - back), grab = sm(clamp(u / 0.13, 0, 1)) * (1 - sm(clamp((u - 0.6) / 0.1, 0, 1)));
       M.mag.position.set(-0.06 * off, -0.5 * off, 0.1 * off); M.mag.visible = !(u > 0.31 && u < 0.37);
-      const m = new THREE.Vector3(0, -0.13, -0.15).add(M.mag.position); M.hand.position.lerp(m, grab);
+      const m = M.grab.clone().add(M.mag.position); M.hand.position.lerp(m, grab);
       const bolt = env(0.7, 0.92, 0.07); M.hand.position.lerp(new THREE.Vector3(this.id === 'ak' ? 0.05 : -0.01, 0.12, 0.0 + 0.06 * sm(clamp((u - 0.79) / 0.05, 0, 1))), sm(bolt)); this.kick = Math.max(this.kick, u > 0.55 && u < 0.58 ? 0.35 : 0);
     }
-    const hip = new THREE.Vector3(0.2, -0.235, -0.5), sg = this.kit.sight as keyof typeof LINE | undefined, aim = new THREE.Vector3(0, -(sg ? MOUNT[this.id].rail[0] + LINE[sg] : M.sight), sg ? -0.24 : this.id === 'ak' ? -0.36 : -0.42), q = M.root.position.copy(hip).lerp(aim, sm(clamp(A, 0, 1)));
+    // 栓動槍：打完一發往後拉、再推回去
+    if (M.act) { const c = D.bolt && this.since < 0.95 && !u ? this.since : 0, back = sm(clamp((c - 0.26) / 0.16, 0, 1)) * (1 - sm(clamp((c - 0.55) / 0.18, 0, 1))), up = sm(clamp((c - 0.16) / 0.1, 0, 1)) * (1 - sm(clamp((c - 0.73) / 0.12, 0, 1))); M.act.position.set(0, 0, back * 0.075); M.act.rotation.z = up * 0.9; M.act.position.y = up * 0.012; rz += up * 0.14 * (1 - A); rx += up * 0.05; }
+    const hip = new THREE.Vector3(0.2, -0.235, -0.5), sg = this.kit.sight as keyof typeof LINE | undefined, aim = new THREE.Vector3(0, -(sg ? MOUNT[this.id].rail[0] + LINE[sg] : M.sight), sg ? -0.24 : M.eye), q = M.root.position.copy(hip).lerp(aim, sm(clamp(A, 0, 1)));
     q.x += bx2 + this.swayX * (1 - A * 0.8); q.y += by + this.swayY * (1 - A * 0.8) + oy + this.lift - dr * 0.4 - this.low * 0.12; q.z += this.kick * D.kick * (1 - A * 0.35);
     M.root.rotation.set(rx + this.kick * 0.055 * (1 - A * 0.75) - dr * 0.9 - this.low * 0.42, ry + this.low * 0.65 + this.swayX * 0.6 * (1 - A), rz + this.roll * (1 - A * 0.6) + this.swayX * 0.9 * (1 - A) + this.low * 0.25);
   }
 }
-/** 模式專用鍵位：E 改回復、R 換彈、Q 換槍，1／2 直接選槍。其餘沿用玩家設定 */
+/** 模式專用鍵位：E 改回復、R 換彈、Q 換回上一把，數字鍵直接選槍。其餘沿用玩家設定 */
 export const FPS_BIND = { heal: ['KeyE'], guard: ['KeyR'], lock: ['KeyQ', 'Mouse1'] };
 export const EYE = 1.62, FOV = 74, FOV_ADS = 50, HIP_SPEED = PLAYER.run;
