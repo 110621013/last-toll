@@ -12,6 +12,18 @@ export class Audio {
   private beat = 0; private bossOn = false;
   volume = 0.7;
 
+  private seen = -1; private seenAt = 0; private root = 0;
+  /**
+   * 玩家每次按鍵或點擊時檢查聲音還活著。切去別的程式、換耳機之後，瀏覽器可能把聲音暫停而且不會自己恢復；
+   * 偶爾還會回報「播放中」但時間其實停住，那就整個重建。
+   */
+  revive() {
+    const c = this.ctx, now = performance.now(); if (!c) return;
+    if (c.state !== 'running') { this.seen = -1; void c.resume().catch(() => { /* 等下一次操作再試 */ }); return; }
+    if (this.seen >= 0 && now - this.seenAt < 1500) return;
+    const stuck = this.seen >= 0 && now - this.seenAt < 60000 && c.currentTime === this.seen; this.seen = c.currentTime; this.seenAt = now;
+    if (stuck) { const boss = this.bossOn; this.drone = []; this.ctx = undefined; this.seen = -1; void c.close().catch(() => { /* 已經壞了 */ }); this.start(); if (this.root) this.ambience(this.root); this.bossOn = boss; }
+  }
   start() {
     if (this.ctx) { void this.ctx.resume(); return; }
     try { this.ctx = new AudioContext(); } catch { return; }
@@ -96,7 +108,7 @@ export class Audio {
 
   /** 環境低鳴。root 是根音頻率 */
   ambience(root: number) {
-    this.stopDrones(); this.bossOn = false;
+    this.stopDrones(); this.bossOn = false; this.root = root;
     if (!this.ctx) return;
     const c = this.ctx;
     [1, 1.498, 2, 2.378].forEach((m, i) => {

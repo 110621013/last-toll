@@ -50,6 +50,8 @@ export class Game {
     this.input = new Input(canvas); this.cam = new CameraRig(this); this.fx = new Fx(this.scene); this.hazards = new Hazards(this); this.player = new Player(this); this.scene.add(this.player.rig.root); this.ui = new UI(this); this.touch = new Touch(this); this.touch.mount(this.ui.root);
     this.setupPost(); this.applySettings(); if (FPS) { this.fps = new Fps(this); document.body.classList.add('is-fps'); }
     addEventListener('resize', () => this.resize());
+    for (const n of ['keydown', 'pointerdown'] as const) addEventListener(n, () => this.audio.revive(), true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.audio.revive(); });
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.mode === 'play' && !this.noLock) this.pause(); });
     canvas.addEventListener('click', () => { if (this.mode === 'play' && !document.pointerLockElement) this.grab(); });
     // 沒有鎖定滑鼠時瀏覽器不會通知，Esc 要自己接
