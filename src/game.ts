@@ -7,6 +7,7 @@ import { Enemy } from './actors/enemy';
 import { Player } from './actors/player';
 import { CameraRig } from './camera';
 import { crowd } from './fps/crowd';
+import { Pace } from './pace';
 import { DIFFICULTY, levelCost, MOB_DMG } from './config';
 import { Audio } from './core/audio';
 import { Input } from './core/input';
@@ -87,7 +88,7 @@ export class Game {
     this.composer.addPass(new OutputPass());
     this.style = new StylePass(); this.composer.addPass(this.style);
   }
-  private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, (this.settings.quality === 'high' ? 1.5 : 1) + (this.touch.on ? 0.4 : 0)); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
+  private resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, (this.settings.quality === 'high' ? 1.5 : 1) + (this.touch.on ? 0.4 : 0)) * (this.touch.on ? this.pace.scale : 1); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(r); this.composer.setSize(w, h); this.cam.cam.aspect = w / h; this.cam.cam.updateProjectionMatrix(); }
   saveSettings() { writeSettings(this.settings); }
   applySettings() {
     writeSettings(this.settings); this.input.bind(this.settings.keys);
@@ -277,7 +278,17 @@ export class Game {
 
   // ───── 每幀 ─────
   private last = 0;
-  private frame(t: number) { const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t; this.tick(dt); this.render(); }
+  /** 手機的幀率上限與自動解析度；電腦不限制 */
+  readonly pace = new Pace();
+  private frame(t: number) {
+    const phone = this.touch.on, live = this.mode === 'play' || this.mode === 'busy', fps = live && !this.settings.eco ? 60 : 30;
+    if (phone && !this.pace.ready(t, fps)) return;
+    const ms = t - this.last, dt = Math.min(0.05, ms / 1000); this.last = t; if (phone && live && this.pace.report(ms, fps, t)) this.resize();
+    // 手機的陰影隔幀更新：每次都要把場景多畫一遍
+    const S = this.renderer.shadowMap; S.autoUpdate = !phone; if (phone && (this.odd = !this.odd)) S.needsUpdate = true;
+    this.tick(dt); this.render();
+  }
+  private odd = false;
   tick(real: number) {
     this.time += real;
     if (this.mode === 'play' || this.mode === 'busy') {

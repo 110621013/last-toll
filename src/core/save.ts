@@ -25,7 +25,7 @@ export interface SaveData {
   /** 作弊存檔：能力值任意調，武器與符文全開 */
   cheat?: boolean;
 }
-export interface Settings { /** 已經把舊預設的回復鍵換成 E */ healE?: boolean; sens: number; volume: number; quality: 'high' | 'low'; /** 招式預警。舊版叫 hints 而且預設開啟，換名字讓所有人回到預設關閉 */ tells: boolean; difficulty: Difficulty; gun?: GunId; keys?: Partial<Bindings> }
+export interface Settings { /** 已經把舊預設的回復鍵換成 E */ healE?: boolean; /** 手機省電：每秒 30 幀 */ eco?: boolean; sens: number; volume: number; quality: 'high' | 'low'; /** 招式預警。舊版叫 hints 而且預設開啟，換名字讓所有人回到預設關閉 */ tells: boolean; difficulty: Difficulty; gun?: GunId; keys?: Partial<Bindings> }
 /** 網址帶 ?cheat 就是作弊模式。用另一份存檔，第一次會從正常進度複製過去，之後互不影響 */
 const flag = (k: string) => typeof location !== 'undefined' && [...new URLSearchParams(location.search).keys()].some((q) => q.toLowerCase() === k);
 export const CHEAT = flag('cheat');
