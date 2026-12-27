@@ -141,7 +141,7 @@ export class Enemy {
         if (this.def.special === 'ambush' && this.hidden) { this.sink = this.rig.height * 0.86; if (Math.random() < dt * 2.2) g.fx.burst(this.pos, 2, this.spawn.buried ? 0x9a8a68 : 0xc8f0f0, 0.5, 0.12, 0.7, 0.5); }
         this.rig.pose({ spine: [0.3, 0, 0], head: [0.25, Math.sin(this.t * 0.6) * 0.4, 0], shR: [0, 0, -0.12], elR: [-0.2, 0, 0], ...(this.def.look.shield ? {} : { shL: [0, 0, 0.12], elL: [-0.2, 0, 0] }) }, dt, 4);
         const seen = Math.abs(angDiff(this.yaw, this.angP())) < 1.25 || d < 3.4 || (p.sprinting && d < 7) || !!this.def.body || this.hidden;
-        if (!p.dead && d < this.def.aggro * (g.fps ? g.fps.mod.sight : 1) && dy < 5 && seen && g.world.grid.sight(this.pos.x, this.pos.y + 1.6, this.pos.z, p.pos.x, p.pos.y + 1.4, p.pos.z)) {
+        if (!p.dead && d < this.def.aggro * (g.fps ? g.fps.mod.sight : 1) && dy < 5 && seen && !g.world.haven(p.pos.x, p.pos.z) && g.world.grid.sight(this.pos.x, this.pos.y + 1.6, this.pos.z, p.pos.x, p.pos.y + 1.4, p.pos.z)) {
           this.wake();
           for (const e of g.enemies) if (e !== this && e.state === 'idle' && e.pos.distanceTo(this.pos) < 5) e.wake();
         }

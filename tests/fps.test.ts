@@ -94,6 +94,7 @@ it.each([0, 1, 2, 3, 4, 5])('第 %i 關射擊模式小怪剛好兩倍、散開�
   const gap = more.map((s) => Math.min(...all.filter((e) => e !== s).map((e) => Math.hypot(e.x - s.x, e.z - s.z))));
   expect(Math.min(...gap)).toBeGreaterThan(3); expect(gap.reduce((p, q) => p + q, 0) / n).toBeGreaterThan(5.5);
   more.forEach((s, k) => { expect(s.type).toBe(b.enemies[k].type); expect(reach[b.grid.idx(Math.floor(s.x / 2), Math.floor(s.z / 2))]).toBeGreaterThanOrEqual(0); });
+  for (const s of more) for (const c of b.camps) expect(Math.hypot(c.x - s.x, c.z - s.z), `${s.type} 離鐘火太近`).toBeGreaterThan(ENEMIES[s.type].aggro + 7.9);
   const D = b.bossDoor, x = (D.x + D.w / 2) * 2, z = (D.z + D.d + 1.2) * 2; expect(b.grid.heightAt(x, z), '王房門口可站').toBeLessThan(900); expect(b.grid.solids.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.36)).toBe(true);
 });
 it('回復鍵改 E：只換舊預設，而且只換一次', () => {

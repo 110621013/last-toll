@@ -51,7 +51,8 @@ export class Traps {
   /** 打到範圍內的玩家與小怪 */
   private strike(L: Live, dmg: number, knock: number, mob: number) {
     const g = this.g, p = g.player; if (this.inside(L, p.pos.x, p.pos.z, 0.1) && Math.abs(p.pos.y - L.y) < 2.2) p.receive({ dmg, posture: dmg, stamina: dmg, x: p.pos.x + Math.sin(p.yaw), z: p.pos.z + Math.cos(p.yaw), knock, unblockable: true });
-    for (const e of g.enemies) if (e.alive && !e.isBoss && !e.hidden && this.inside(L, e.pos.x, e.pos.z)) e.receive(mob * (g.fps ? 1 : SOUL_HP.mob) * g.diff.hp * g.foe.hp, mob, L.x, L.z, 1);
+    // 只打醒著的：沒發現玩家的小怪不能被機關打醒，否則會從遠處一路追到鐘火
+    for (const e of g.enemies) if (e.awake && !e.isBoss && !e.hidden && this.inside(L, e.pos.x, e.pos.z)) e.receive(mob * (g.fps ? 1 : SOUL_HP.mob) * g.diff.hp * g.foe.hp, mob, L.x, L.z, 1);
   }
   update(dt: number) {
     const g = this.g, p = g.player; this.time += dt;
@@ -74,7 +75,7 @@ export class Traps {
         if ((at(C.period - 0.12) || at(C.period / 2 - 0.12)) && vol) g.audio.play('heavy', vol);
         const across = L.t.w > L.t.d, R = 6.9, s = Math.sin(a) * R, by = L.y + 7.85 - Math.cos(a) * R, bx = L.x + (across ? 0 : s), bz = L.z + (across ? -s : 0), dx = p.pos.x - bx, dz = p.pos.z - bz;
         if (Math.hypot(dx, dz) < 1.35 && by - p.pos.y < 2.4 && by - p.pos.y > -1) { const v = Math.sign(Math.cos((u / C.period) * Math.PI * 2)); if (p.receive({ dmg: 26, posture: 30, stamina: 30, x: p.pos.x - (across ? 0 : v), z: p.pos.z - (across ? -v : 0), knock: 9, unblockable: true }) === 'hit') g.audio.play('bell', 0.8); }
-        for (const e of g.enemies) if (e.alive && !e.isBoss && Math.hypot(e.pos.x - bx, e.pos.z - bz) < 1.2 && by - e.pos.y < 2 && L.tick <= 0) { L.tick = 1; e.receive(50 * (g.fps ? 1 : SOUL_HP.mob) * g.diff.hp * g.foe.hp, 60, bx, bz, 3); } L.tick -= dt;
+        for (const e of g.enemies) if (e.awake && !e.isBoss && Math.hypot(e.pos.x - bx, e.pos.z - bz) < 1.2 && by - e.pos.y < 2 && L.tick <= 0) { L.tick = 1; e.receive(50 * (g.fps ? 1 : SOUL_HP.mob) * g.diff.hp * g.foe.hp, 60, bx, bz, 3); } L.tick -= dt;
       } else if (L.t.kind === 'tide') {
         // 水一直都在：平常清澈無害，冒泡轉綠是預告，全綠就有毒。站上高一階的地方就沒事
         const bad = u >= on, k = Math.max(bad ? 1 : clamp((u - tell) / C.tell, 0, 1) * 0.4, clamp(1 - u / 1.2, 0, 1) * (this.time > C.period ? 1 : 0)), m = L.mats![0] as THREE.MeshStandardMaterial;

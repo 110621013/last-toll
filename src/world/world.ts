@@ -209,6 +209,8 @@ export class World {
     m.position.set(x, y, z); m.scale.setScalar(s); m.userData.s = s; this.group.add(m); this.flames.push(m); return m;
   }
 
+  /** 鐘火旁邊是安全的：還沒發現玩家的小怪不會在這裡發現他。已經在追的、被打到的不受影響 */
+  haven(x: number, z: number) { return this.b.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 9); }
   private gems: THREE.Mesh[] = [];
   /** 道具：不透明的實體水晶。只靠加色光點，走近時會掉到畫面下緣，在亮地板或部分手機上也看不清楚 */
   gem(at: THREE.Vector3, c: number) {
