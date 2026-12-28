@@ -192,7 +192,10 @@ export class Game {
   /** 選關：標題和鐘火都能用。平常從那一關的起點走起；direct 是直達王房門口。直達或破關之後，那裡的頭目會重生 */
   travel(i: number, direct: boolean) { this.depart(() => { travelTo(this.save, i, BOSSES[i], direct || clearedOf(this.save) > 0); (this.save.fire ??= {})[this.save.level] = direct ? 2 : 0; this.atDoor = direct; }); }
   /** 開始新的周目 */
-  newCycle(n: number, foe: Foe) { this.depart(() => startCycle(this.save, n, foe, this.fps ? CACHES : EMBERS)); }
+  newCycle(n: number, foe: Foe) { this.depart(() => {
+    // 從標題直接開新周目時還沒經過 begin：要先把舊存檔的槍與配件抄進 shop，再清掉寶箱紀錄，順序反了就會弄丟
+    if (this.fps) openShop(this.save); startCycle(this.save, n, foe, this.fps ? CACHES : EMBERS);
+  }); }
   private depart(change: () => void) {
     const go = () => { this.atDoor = false; change(); writeSave(this.save); this.spawned = 0; };
     if (this.mode === 'title') { go(); this.begin(false); return; }
