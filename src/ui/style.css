@@ -177,3 +177,7 @@ body[data-art=sketch] .ammo { background: rgba(10,10,14,.55); padding: 6px 12px;
   .is-touch .toast div:not(:last-child) { display: none; }
   .is-touch .prompt { bottom: 12px; padding: 9px 24px; font-size: 15px; } .is-touch .sub, .is-touch .boss:not(.hide) ~ .sub { bottom: 58px; font-size: 13px; line-height: 1.4; }
 }
+
+/* 射擊模式的商店：還沒有的標價，點開才看得到購買鈕 */
+.shop { opacity: .72; border-style: dashed !important; } .shop.eyed { opacity: 1; border-color: var(--gold) !important; } .shop i { font-style: normal; font-size: 12px; color: var(--gold); margin-left: 6px; } .arms .guns .shop small { color: var(--gold); }
+.arms .purse { margin: -4px 0 8px; color: var(--gold); font-size: 15px; } .paybar { margin-top: 12px; } .arms button.buy { border-color: var(--gold); color: var(--gold); padding: 7px 16px; font-size: 15px; margin-top: 6px; display: inline-block; } .slot .buy { margin-left: 10px; margin-top: 0 !important; padding: 4px 12px !important; font-size: 13px !important; } .arms .no { font-style: normal; color: var(--dim); margin-left: 10px; font-size: 13px; }

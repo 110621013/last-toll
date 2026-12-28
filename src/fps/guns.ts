@@ -27,6 +27,7 @@ export interface GunDef {
   /** 一發有幾顆彈丸，dmg 和 posture 是每一顆的量，spread.base 就是散布角 */ pellets?: number;
   /** 傷害隨距離遞減：開始、結束（公尺）、剩下的比例 */ fall?: [number, number, number];
   /** 一發能多穿過幾隻 */ pierce?: number;
+  /** 打中舉起的盾幾發就打碎，之後整場都不能再舉盾。頭目的武器格擋不受影響 */ crack?: number;
   /** 打在舉盾敵人身上仍有的傷害比例 */ ap?: number;
   /** 敵人還沒發現你時的傷害倍率 */ sneak?: number;
   /** 連射越久越準 */ steady?: boolean;
@@ -51,9 +52,9 @@ export const GUNS: Record<GunId, GunDef> = {
     recoil: [[0.31, 0], [0.32, 0.02], [0.75, -0.06], [0.85, 0.08], [0.8, 0.16], [0.68, -0.12], [0.52, -0.28], [0.38, -0.4], [0.24, 0.3], [0.16, 0.55], [0.14, 0.5], [0.12, -0.3], [0.12, -0.6], [0.1, -0.5], [0.1, 0.3]], loop: 8, settle: 8.5, kick: 0.065, sfx: 'ak12',
   },
   spear: {
-    name: 'MCX Spear', kind: '戰鬥步槍', desc: '一種口徑，專門用來回答盔甲。', trait: '6.8 公釐穿甲彈：打得穿盾牌，還能貫穿一隻小怪打到後面。', weak: '彈匣只有 20 發，後座重。', mags: [20, 25, 0], base: { ads: 0.92 }, walk: 0.96, pierce: 1, ap: 0.7,
+    name: 'MCX Spear', kind: '戰鬥步槍', desc: '一種口徑，專門用來回答盔甲。', trait: '6.8 公釐穿甲彈：打中盾牌兩發，盾就碎了，不會再舉起來。還能貫穿一隻小怪打到後面。', weak: '彈匣只有 20 發，後座偏重。', mags: [20, 25, 0], base: { ads: 0.92 }, walk: 0.96, pierce: 1, ap: 0.7, crack: 2,
     rpm: 560, dmg: 12.4, head: 2.7, posture: 3.6, reload: 2.5, draw: 0.8, spread: { base: 0.42, shot: 0.22, max: 1.8, move: 3 },
-    recoil: [[0.85, 0], [1.05, 0.08], [1.25, -0.12], [1.25, 0.18], [1.1, 0.3], [0.9, -0.3], [0.6, -0.55], [0.4, -0.6], [0.3, 0.6], [0.25, 0.8], [0.25, 0.4], [0.2, -0.7], [0.2, -0.8], [0.2, 0.2]], loop: 8, settle: 6.5, kick: 0.095, sfx: 'spear',
+    recoil: [[0.72, 0], [0.89, 0.07], [1.06, -0.1], [1.06, 0.15], [0.94, 0.26], [0.77, -0.26], [0.51, -0.47], [0.34, -0.51], [0.26, 0.51], [0.21, 0.68], [0.21, 0.34], [0.17, -0.59], [0.17, -0.68], [0.17, 0.17]], loop: 8, settle: 6.5, kick: 0.095, sfx: 'spear',
   },
   val: {
     name: 'AS Val', kind: '微聲步槍', desc: '它說話的時候，只有被打中的人聽得見。', trait: '槍身就是消音器，槍聲只傳 5 公尺。打還沒發現你的敵人，傷害加倍。', weak: '次音速彈，超過 22 公尺傷害開始下降。彈匣 20 發。', mags: [20, 30, 0], base: { noise: 5, sight: 0.9, flash: 0.05, quiet: true }, sneak: 2, fall: [22, 45, 0.55],
@@ -99,16 +100,9 @@ export const GUN_IDS = Object.keys(GUNS) as GunId[];
 export const CHESTS = { 'gun-1': 'm870', 'gun-2': 'ak12', 'gun-3': 'val', 'gun-4': 'm110', 'gun-5': 'mp7', 'gun-6': 'm249', 'gun-7': 'spear', 'gun-8': 'm700' } as const satisfies Record<string, GunId>;
 export type ChestId = keyof typeof CHESTS;
 export const CHEST_IDS = Object.keys(CHESTS) as ChestId[];
-const START: GunId[] = ['ak', 'm4'];
+export const START: GunId[] = ['ak', 'm4'];
 /** 改版時換掉的槍：舊存檔的寶箱內容照這裡對應 */
 const RENAMED: Record<string, GunId> = { mp5: 'm870' };
 export const gunIn = (s: SaveData, c: ChestId): GunId => { const r = s.chests?.[c], g = r && (RENAMED[r] ?? r); return g && Object.hasOwn(GUNS, g) ? g : CHESTS[c]; };
-export const ownsGun = (s: SaveData, g: GunId) => Object.hasOwn(GUNS, g) && (!!s.cheat || START.includes(g) || CHEST_IDS.some((c) => s.taken.includes(c) && gunIn(s, c) === g));
+export const ownsGun = (s: SaveData, g: GunId) => Object.hasOwn(GUNS, g) && (!!s.cheat || START.includes(g) || (s.shop ? s.shop.guns.includes(g) : CHEST_IDS.some((c) => s.taken.includes(c) && gunIn(s, c) === g)));
 export const ownedGuns = (s: SaveData) => GUN_IDS.filter((g) => ownsGun(s, g));
-/** 這趟旅程每個寶箱裡放哪把槍。只補還沒分配的寶箱，已經分配過的不動 */
-export function rollChests(s: SaveData, rnd: () => number = Math.random): boolean {
-  const free = CHEST_IDS.filter((c) => !s.chests?.[c]); if (!free.length) return false;
-  const used = new Set(CHEST_IDS.filter((c) => s.chests?.[c]).map((c) => gunIn(s, c))), l = Object.values(CHESTS).filter((g) => !used.has(g)) as GunId[];
-  for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
-  s.chests = { ...s.chests, ...Object.fromEntries(free.map((c, i) => [c, l[i]])) }; return true;
-}

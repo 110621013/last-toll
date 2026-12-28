@@ -238,7 +238,7 @@ export class Enemy {
       return;
     }
     // strafe：保持距離繞圈，有盾的會舉盾
-    this.guarding = !!D.guard && this.posture < D.posture * 0.85 && this.wantGuard;
+    this.guarding = !!D.guard && !this.bare && this.posture < D.posture * 0.85 && this.wantGuard;
     const a = this.angP(), back = D.ranged && d < D.keep * 0.55;
     if (nav !== null) this.walk(back ? a + Math.PI : a + this.strafeDir * (d < D.keep * 0.8 ? 1.9 : 1.35), D.speed * 0.5, dt, a);
     else this.yaw = turn(this.yaw, a, dt * 5);
@@ -416,6 +416,13 @@ export class Enemy {
     }
   }
 
+  private cracks = 0; private bare = false;
+  /** 穿甲彈打在舉起的盾上：滿 n 發就碎，踉蹌一下，之後不能再舉盾 */
+  crack(n: number) {
+    if (this.bare || ++this.cracks < n) return; const g = this.g; this.bare = true; this.guarding = false; this.rig.dropShield?.();
+    g.fx.burst(this.center(new THREE.Vector3()), 34, 0xffd9a0, 6, 0.1, 0.5); g.fx.burst(this.center(new THREE.Vector3()), 16, 0x7a7468, 4, 0.16, 0.7); g.audio.play('break'); g.ui.hint('盾碎了');
+    if (!this.def.hyper && this.state !== 'broken') { this.staggerTime = 0.7; this.set('stagger'); }
+  }
   receive(dmg: number, posture: number, x: number, z: number, knock: number, crit = false, heavy = false, ap = 0): 'hit' | 'guard' | 'none' {
     if (!this.alive || this.state === 'dormant' || (this.isBoss && this.state === 'roar') || this.hidden) return 'none';
     const g = this.g, front = Math.abs(angDiff(this.yaw, Math.atan2(x - this.pos.x, z - this.pos.z))) < 1.2;

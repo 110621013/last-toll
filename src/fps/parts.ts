@@ -30,7 +30,7 @@ export const PARTS: Record<PartId, Part> = {
 };
 export const PART_IDS = Object.keys(PARTS) as PartId[];
 export const partOf = (r: string) => PART_IDS.find((p) => PARTS[p].rune === r);
-export const ownsPart = (s: SaveData, p: PartId) => !!s.cheat || picked(s, PARTS[p].rune);
+export const ownsPart = (s: SaveData, p: PartId) => !!s.cheat || (s.shop ? s.shop.parts.includes(p) : picked(s, PARTS[p].rune));
 /** 隨機分配的條件：同一關的兩個配件不要是同一種槽 */
 export const variedDrops = (d: Record<RuneId, RuneId>) => { const seen = new Set<string>(); for (const p of RUNE_IDS) { const k = `${RUNES[p].level}${PARTS[partOf(d[p])!].slot}`; if (seen.has(k)) return false; seen.add(k); } return true; };
 /** 這把槍裝不裝得上這個配件，參考真槍的導軌、槍口與彈匣規格 */
@@ -46,7 +46,7 @@ export function loadout(s: SaveData, g: GunId): Partial<Record<Slot, PartId>> {
 export function fit(s: SaveData, g: GunId, slot: Slot, p?: PartId) { const l = { ...loadout(s, g) }; if (p) l[slot] = p; else delete l[slot]; (s.parts ??= {})[g] = l; }
 /** 空著的槽才自動裝。狙擊槍原廠就有倍鏡，不會被換掉 */
 const slip = (s: SaveData, g: GunId, p: PartId) => { const k = PARTS[p].slot; if (fits(g, p) && !loadout(s, g)[k] && !(k === 'sight' && GUNS[g].scope)) fit(s, g, k, p); };
-/** 撿到新配件：每把已經有的槍，空著的槽直接裝上 */
+/** 拿到新配件：每把已經有的槍，空著的槽直接裝上 */
 export function autoFit(s: SaveData, p: PartId) { for (const g of GUN_IDS) if (ownsGun(s, g)) slip(s, g, p); }
 /** 拿到新槍：把已經有的配件裝上去 */
 export function dress(s: SaveData, g: GunId) { for (const p of PART_IDS) if (ownsPart(s, p)) slip(s, g, p); }

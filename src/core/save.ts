@@ -12,7 +12,9 @@ export interface SaveData {
   parts?: Partial<Record<GunId, Partial<Record<Slot, PartId>>>>;
   /** 這趟旅程的隨機分配：地圖上的符文點 → 實際撿到哪一枚；seed 決定道具在關內的位置。沒有就是照預設 */
   drops?: Partial<Record<RuneId, RuneId>>; seed?: number;
-  /** 射擊模式：這趟旅程每個寶箱裡是哪把槍。開過的寶箱記在 taken */
+  /** 射擊模式：用餘燼買到的槍與配件。沒有這一欄是舊存檔，見 fps/shop.ts 的 openShop */
+  shop?: { guns: GunId[]; parts: PartId[] };
+  /** 舊版每個寶箱裡是哪把槍，只用來換算舊存檔有哪些槍 */
   chests?: Partial<Record<ChestId, GunId>>;
   /** 到過最遠的關卡。level 是目前所在，選關回頭時會比較小。讀取一律用 reachedLevel() */
   reached?: number;

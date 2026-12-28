@@ -272,6 +272,8 @@ export class Rig {
     this.mount.quaternion.copy(w.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q).multiply(want));
   }
   /** 左手把瓶子從腰間舉到嘴邊再傾倒。瓶子的角度對著身體算，手腕怎麼轉都不會歪 */
+  /** 盾被打碎 */
+  dropShield() { if (this.look.shield) this.mount.visible = false; }
   private hoist() {
     const { raise, tilt } = sip(this.drink); this.root.updateWorldMatrix(true, true);
     const mouth = this.j.spine.worldToLocal(this.j.head.localToWorld(new THREE.Vector3(0.02, -0.09, 0.2))), v = new THREE.Vector3(0.3, 0.02, 0.24).lerp(mouth, raise); v.y += tilt * 0.03; this.reach(v.sub(this.j.shL.position), Math.min(1, raise * 3));

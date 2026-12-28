@@ -15,8 +15,9 @@ import { angDiff } from './core/math';
 import { FPS, backupSave, loadSave, loadSettings, newSave, writeSave, writeSettings, type SaveData } from './core/save';
 import { RUNES, WEAPONS, WEAPON_IDS, dropAt, reachedLevel, rollDrops, travelTo, toggleRune, upgradeSave, type RuneId, type WeaponId } from './weapons';
 import { FPS_BIND, Fps } from './fps/fps';
-import { GUNS, gunIn, ownsGun, rollChests, type GunId } from './fps/guns';
-import { PARTS, SLOTS, autoFit, dress, fit, partOf, variedDrops, type PartId, type Slot } from './fps/parts';
+import type { GunId } from './fps/guns';
+import { CHEST_EMBERS, PILE_EMBERS, buyGun, buyPart, openShop } from './fps/shop';
+import { fit, variedDrops, type PartId, type Slot } from './fps/parts';
 import { Flask } from './flask';
 import { clearedOf, cycleOf, foeOf, reward, startCycle, type Foe } from './cycle';
 import { Fx } from './fx';
@@ -37,6 +38,8 @@ const ITEM = { shard: '鐘火瓶碎片：回復次數 +1', stone: '磨刃石：�
 /** 每關的頭目，選關和再戰用 */
 export const BOSSES = LEVELS.map((d) => new LevelBuilder(d).boss.type as string);
 const EMBERS: ReadonlySet<string> = new Set(LEVELS.flatMap((d) => new LevelBuilder(d).items.filter((i) => i.kind === 'embers').map((i) => i.id)));
+/** 射擊模式的寶箱與大堆餘燼，新周目也要重置 */
+const CACHES: ReadonlySet<string> = new Set([...EMBERS, ...LEVELS.flatMap((d) => { const b = new LevelBuilder(d); return [...b.items.filter((i) => i.kind === 'rune'), ...b.chests].map((i) => i.id); })]);
 /** 地圖拉長後小怪變三倍，餘燼打折，等級才不會衝得比頭目快太多 */
 const MOB_EMBERS = 0.5;  // 射擊模式的小怪又多一倍，再打對折，升級速度才不變
 /** 該從哪個鐘火醒來。沒坐過就一定是第一個，不從其他紀錄推測，不然新區域會被跳過 */
@@ -104,7 +107,7 @@ export class Game {
     const up = upgradeSave(this.save);
     if (up) { backupSave(this.save); this.save = up.save; writeSave(this.save); }
     if (rollDrops(this.save, Math.random, this.fps ? variedDrops : undefined)) writeSave(this.save);
-    if (this.fps && rollChests(this.save)) writeSave(this.save);
+    if (this.fps && openShop(this.save)) writeSave(this.save);
     this.player.equip(); this.fps?.refit(); this.load(this.save.level); this.warm(); this.enter();
     if (up && (up.weapons || up.runes)) this.ui.toast(`進度已沿用，補上 ${up.weapons} 把武器、${up.runes} 枚符文。按 ${keyName(this.input.keys.menu[0] ?? '')} 可以更換`);
   }
@@ -189,7 +192,7 @@ export class Game {
   /** 選關：標題和鐘火都能用。平常從那一關的起點走起；direct 是直達王房門口。直達或破關之後，那裡的頭目會重生 */
   travel(i: number, direct: boolean) { this.depart(() => { travelTo(this.save, i, BOSSES[i], direct || clearedOf(this.save) > 0); (this.save.fire ??= {})[this.save.level] = direct ? 2 : 0; this.atDoor = direct; }); }
   /** 開始新的周目 */
-  newCycle(n: number, foe: Foe) { this.depart(() => startCycle(this.save, n, foe, EMBERS)); }
+  newCycle(n: number, foe: Foe) { this.depart(() => startCycle(this.save, n, foe, this.fps ? CACHES : EMBERS)); }
   private depart(change: () => void) {
     const go = () => { this.atDoor = false; change(); writeSave(this.save); this.spawned = 0; };
     if (this.mode === 'title') { go(); this.begin(false); return; }
@@ -202,6 +205,11 @@ export class Game {
   /** 作弊用：直接增減能力，不花餘燼 */
   cheatStat(k: 'vig' | 'end' | 'str', n: number) { if (!this.save.cheat) return; const d = Math.max(-this.save[k], n); this.save[k] += d; this.save.lv = Math.max(1, this.save.lv + d); this.player.applyStats(); this.player.hp = this.player.maxHp; writeSave(this.save); }
   /** 射擊模式：換配件，不給 p 就是拆掉 */
+  /** 用餘燼買槍或配件。買槍只在鐘火，買完直接換上 */
+  buy(k: { gun?: GunId; part?: PartId }): boolean {
+    const F = this.fps!, ok = (k.gun ? buyGun(this.save, k.gun) : buyPart(this.save, k.part!, F.id)) === 'ok'; if (!ok) return false;
+    if (k.gun) { F.refill(k.gun); F.swap(k.gun); } F.refit(); this.audio.play('chest'); writeSave(this.save); return true;
+  }
   attach(gun: GunId, slot: Slot, p?: PartId) { fit(this.save, gun, slot, p); this.fps!.refit(); this.audio.play('bolt', 0.6); writeSave(this.save); }
   /** 槍聲驚動附近的小怪。埋伏中的和頭目不受影響 */
   alarm(r: number) { for (const e of this.enemies) if (e.state === 'idle' && !e.hidden && !e.isBoss && Math.hypot(e.pos.x - this.player.pos.x, e.pos.z - this.player.pos.z) < r) e.wake(); }
@@ -230,12 +238,12 @@ export class Game {
     for (const i of b.items) if (!this.save.taken.includes(i.id)) near(i.x, i.z, '拾取', () => {
       this.save.taken.push(i.id); this.world.items.get(i.id)!.visible = false; this.audio.play('pickup');
       if (i.kind === 'shard') { this.save.shards++; this.player.flasks++; } else if (i.kind === 'stone') this.save.stones++; else if (i.kind === 'embers') this.save.embers += i.amount;
-      this.player.applyStats(); const rune = i.kind === 'rune' ? RUNES[dropAt(this.save, i.id as RuneId)] : null, part = this.fps && rune ? partOf(dropAt(this.save, i.id as RuneId)) : undefined; if (part) { autoFit(this.save, part); this.fps!.refit(); }
-      this.ui.toast(part ? `${SLOTS[PARTS[part].slot]}「${PARTS[part].name}」：${PARTS[part].text}。按 ${keyName(this.input.keys.menu[0] ?? '')} 更換` : rune ? `符文「${rune.ch}」：${rune.text}。在角色頁刻到武器上` : ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
+      const pile = this.fps && i.kind === 'rune' ? PILE_EMBERS[this.save.level] : 0; this.save.embers += pile; this.player.applyStats(); const rune = i.kind === 'rune' ? RUNES[dropAt(this.save, i.id as RuneId)] : null;
+      this.ui.toast(pile ? `拾取大堆餘燼 +${pile}` : rune ? `符文「${rune.ch}」：${rune.text}。在角色頁刻到武器上` : ITEM[i.kind] + (i.kind === 'embers' ? ` +${i.amount}` : '')); writeSave(this.save);
     });
     if (this.fps) for (const c of b.chests) if (!this.save.taken.includes(c.id)) near(c.x, c.z, '打開寶箱', () => {
-      const id = gunIn(this.save, c.id), had = ownsGun(this.save, id), F = this.fps!; this.save.taken.push(c.id); dress(this.save, id); this.world.openChest(c.id); this.audio.play('chest'); this.fx.burst(new THREE.Vector3(c.x, p.y + 0.6, c.z), 40, 0xffd070, 3, 0.1, 0.9);
-      if (!had) F.refill(id); this.ui.toast(`獲得${GUNS[id].kind}「${GUNS[id].name}」：${GUNS[id].trait}`); this.ui.toast('已收進行囊。身上只能帶一把，在鐘火可以換上'); writeSave(this.save);
+      const n = CHEST_EMBERS[this.save.level]; this.save.taken.push(c.id); this.save.embers += n; this.world.openChest(c.id); this.audio.play('chest'); this.fx.burst(new THREE.Vector3(c.x, p.y + 0.6, c.z), 60, 0xffa030, 3.4, 0.11, 1);
+      this.ui.toast(`寶箱裡全是餘燼 +${n}`); writeSave(this.save);
     }, 0.55);
     if (this.stain) { const s = this.stain; near(s.x, s.z, '取回餘燼', () => { this.save.embers += s.n; s.o.removeFromParent(); this.stain = undefined; this.audio.play('pickup'); this.ui.toast(`取回餘燼 +${s.n}`); writeSave(this.save); }); }
     for (const g of this.world.gates) if (!g.open) {

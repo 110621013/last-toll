@@ -4,7 +4,7 @@ import { ENEMIES } from '../src/actors/defs';
 import { crowd } from '../src/fps/crowd';
 import { Input } from '../src/core/input';
 import { FPS_MOVES } from '../src/fps/bosses';
-import { CHESTS, CHEST_IDS, GUNS, GUN_IDS, gunIn, ownedGuns, ownsGun, rollChests, type GunId } from '../src/fps/guns';
+import { CHESTS, CHEST_IDS, GUNS, GUN_IDS, gunIn, ownedGuns, ownsGun, type GunId } from '../src/fps/guns';
 import { PARTS, PART_IDS, SLOT_IDS, autoFit, dress, fit, fits, loadout, mods, partOf, variedDrops, type PartId } from '../src/fps/parts';
 import { RUNES, RUNE_IDS, rollDrops } from '../src/weapons';
 import { LEVELS } from '../src/levels';
@@ -69,10 +69,7 @@ it('配件隨機分配時，同一關不會拿到同一種槽', () => {
 });
 describe('寶箱與新槍', () => {
   it('每個寶箱一把不同的槍，涵蓋所有不是開局就有的槍', () => { expect([...Object.values(CHESTS), 'ak', 'm4'].sort()).toEqual([...GUN_IDS].sort()); expect(LEVELS.flatMap((d) => new LevelBuilder(d).chests.map((c) => c.id)).sort()).toEqual([...CHEST_IDS].sort()); });
-  it('沒開寶箱不能用，開了才有；舊存檔照樣能分配', () => {
-    const s = newSave(); expect(ownedGuns(s)).toEqual(['ak', 'm4']); for (let k = 0; k < 30; k++) { const q = newSave(); q.taken = ['r-keen']; expect(rollChests(q)).toBe(true); expect(new Set(CHEST_IDS.map((c) => gunIn(q, c))).size).toBe(8); expect(rollChests(q)).toBe(false); }
-    s.chests = { 'gun-1': 'm249' }; rollChests(s); expect(gunIn(s, 'gun-1')).toBe('m249'); expect(new Set(CHEST_IDS.map((c) => gunIn(s, c))).size).toBe(8); s.taken.push('gun-1'); expect(ownsGun(s, 'm249')).toBe(true); expect(ownsGun({ ...newSave(), cheat: true }, 'm870')).toBe(true);
-  });
+  it('開局只有兩把，作弊模式全有', () => { expect(ownedGuns(newSave())).toEqual(['ak', 'm4']); expect(ownsGun({ ...newSave(), cheat: true }, 'm870')).toBe(true); });
   it('MP5 換成 M870：已經分配或開過的寶箱直接換成新槍，其他槍不變', () => { const s = newSave(); s.chests = JSON.parse('{"gun-1":"mp5","gun-2":"m700","gun-3":"ak12","gun-4":"val","gun-5":"m110","gun-6":"mp7","gun-7":"m249","gun-8":"spear"}'); s.taken.push('gun-1'); s.parts = JSON.parse('{"mp5":{"sight":"reddot"}}'); expect(ownedGuns(s)).toEqual(['ak', 'm4', 'm870']); expect(new Set(CHEST_IDS.map((c) => gunIn(s, c))).size).toBe(8); expect(ownsGun({ ...s, cheat: true }, 'mp5' as GunId)).toBe(false); });
   it('配件照各槍的規格限制', () => {
     const s = { ...newSave(), cheat: true }, m = (g: GunId, ...p: PartId[]) => { s.parts = {}; for (const q of p) fit(s, g, PARTS[q].slot, q); return mods(s, g); };

@@ -8,7 +8,7 @@ def f(pg):
     ev = pg.evaluate; grab = lambda: Image.open(io.BytesIO(pg.screenshot())).convert('RGB'); draw = "()=>{game.renderer.shadowMap.needsUpdate=true;game.render()}"
     pg.goto(URL + '?debug'); ev(SETUP); pg.click('[data-a=new]'); ok('一般模式沒有寶箱', ev("game.world.chests.size") == 0 and ev("game.save.chests") is None)
     pg.goto(URL + '?debug&fps'); ev(SETUP); pg.click('[data-a=new]'); ev("adv(1)")
-    ok('一開始只有兩把', ev("()=>{game.fps.next();game.fps.next();return game.fps.id}") in ('ak', 'm4'), ev("Object.values(game.save.chests).join()")); a = ev("game.fps.id"); pg.keyboard.press('Digit2'); pg.keyboard.press('Digit1'); pg.keyboard.press('KeyQ'); ev('adv(.1)'); ok('路上按鍵不能換槍', ev('game.fps.id') == a)
+    ok('一開始只有兩把', ev("()=>{game.fps.next();game.fps.next();return game.fps.id}") in ('ak', 'm4'), ''); a = ev("game.fps.id"); pg.keyboard.press('Digit2'); pg.keyboard.press('Digit1'); pg.keyboard.press('KeyQ'); ev('adv(.1)'); ok('路上按鍵不能換槍', ev('game.fps.id') == a)
     # 逐關開箱：真的走到箱子前按互動
     S = []
     for lv in range(6):
@@ -16,9 +16,10 @@ def f(pg):
         for k in range(ev("game.world.b.chests.length")):
             r = ev("""(k)=>{const g=game,c=g.world.b.chests[k],P=g.player;const x=c.x+Math.sin(c.yaw)*1.7,z=c.z+Math.cos(c.yaw)*1.7;P.spawnAt(x,z,0);g.cam.yaw=c.yaw+Math.PI;g.cam.pitch=.42;adv(1.2);window.C=c;return [document.querySelector('.prompt').innerText,Math.hypot(P.pos.x-c.x,P.pos.z-c.z)]}""", k)
             ev(draw); S.append(grab().resize((480, 270))); ev("()=>{game.input.sim('interact');adv(.05)}")
-            g = ev("[game.save.taken.includes(C.id),game.save.chests[C.id],game.fps.id,game.fps.ammo[game.fps.id]]"); ok(f'第{lv+1}關 {k+1}', '寶箱' in r[0] and g[0] and g[2] == a and ev("game.fps.ammo[game.save.chests[C.id]]") > 0, f'{r} {g}'); ev("adv(1)"); ev(draw); S.append(grab().resize((480, 270)))
-    ok('全部收齊', ev("Object.values(game.save.chests).length") == 8); ev("()=>{game.load(5)}"); ok('開過的箱子重進仍是開的', ev("[...game.world.chests.values()].every(c=>c.open)")); ev("adv(.1)"); ok('不能再開一次', '寶箱' not in pg.locator('.prompt').inner_text())
+            g = ev("[game.save.taken.includes(C.id),game.save.embers,game.fps.id]"); ok(f'第{lv+1}關 {k+1} 給餘燼', '寶箱' in r[0] and g[0] and g[1] >= 900 and g[2] == a, f'{r} {g}'); ev("game.save.embers=0"); ev("adv(1)"); ev(draw); S.append(grab().resize((480, 270)))
+    ok('全部收齊', ev("game.save.taken.filter(t=>t.startsWith('gun-')).length") == 8); ev("()=>{game.load(5)}"); ok('開過的箱子重進仍是開的', ev("[...game.world.chests.values()].every(c=>c.open)")); ev("adv(.1)"); ok('不能再開一次', '寶箱' not in pg.locator('.prompt').inner_text())
     o = Image.new('RGB', (1920, 270 * 4)); [o.paste(i, (k % 4 * 480, k // 4 * 270)) for k, i in enumerate(S)]; o.save('chests.jpg', quality=88)
+    ev("()=>{game.save.shop.guns=['ak12','spear','val','m870','mp7','m249','m110','m700'];game.fps.refill()}")
     pg.keyboard.press('Tab'); ok('角色頁不能換槍', all(pg.locator(f'[data-g={i}]').is_disabled() for i in IDS if i != a)); shot(pg, 'gun_menu'); pg.keyboard.press('Tab')
     ev("()=>{const g=game,c=g.world.b.camps[0];g.player.spawnAt(c.x,c.z+1.5,Math.PI);adv(1.2);g.input.sim('interact');adv(.1)}"); pg.click('[data-a=arms]')
     for i in IDS: pg.click(f'[data-g={i}]') if ev('game.fps.id') != i else None; ok(f'鐘火換 {i}', ev("game.fps.id") == i)
@@ -35,7 +36,8 @@ def f(pg):
       l=set('m4',['smith',6],['smith',7.3]);let q=l[1].hp;one(l[0]);T('M4 不貫穿',l[1].hp===q);
       const hit=(id,d)=>{const e=set(id,['knight',d])[0],v=e.hp;one(e);o.push(`  ${id} 距離 ${e.pos.distanceTo(P.pos).toFixed(1)}`);return v-e.hp};const a=hit('val',8),b=hit('m4',8);T('Val 偷襲加倍',a>b*1.7,a.toFixed(1)+' vs '+b.toFixed(1));
       const n=hit('mp7',6),r=hit('mp7',40);T('MP7 遠了變弱（扣掉未被驚動的 1.5 倍）',r/1.5<n*.55,n.toFixed(1)+'→'+r.toFixed(1));
-      const sh=(id)=>{const e=set(id,['spear',7])[0];e.wake?.();e.guarding=true;const v=e.hp;aim(e);const w=e.receive(10,1,P.pos.x,P.pos.z,0,false,false,id==='mp7'?.75:0);return [w,(v-e.hp).toFixed(1)]};T('MP7 穿盾',sh('mp7')[1]>sh('m4')[1]*4,sh('mp7')+' vs '+sh('m4'));
+      const sh=(id)=>{const e=set(id,['spear',7])[0];e.wake?.();e.guarding=true;const v=e.hp;aim(e);const w=e.receive(10,1,P.pos.x,P.pos.z,0,false,false,id==='mp7'?.75:0);return [w,(v-e.hp).toFixed(1)]};{const e=set('spear',['spear',7])[0];e.wake();adv(.4);let sh=0;I.sim('heavy',true);for(let k=0;k<2;k++){e.guarding=true;aim(e);for(let q=0;q<14;q++){e.guarding=!e.bare;aim(e);if(q===2)I.sim('light',true);g.tick(1/60);if(q===3)I.release('light')}sh++}adv(1.2);let up=0;for(let q=0;q<240;q++){g.tick(1/60);P.hp=P.maxHp;P.invuln=9;if(e.guarding)up++}I.clear();T('MCX 兩發打碎盾牌，之後舉不起來',e.bare&&!up&&!e.rig.mount.visible,[e.bare,up,e.cracks].join())}
+      T('MP7 穿盾',sh('mp7')[1]>sh('m4')[1]*4,sh('mp7')+' vs '+sh('m4'));
       set('m110');I.sim('light',true);adv(2);T('M110 按住只打一發',F.ammo.m110===9,F.ammo.m110);I.clear();
       set('m870');I.sim('light',true);adv(2.5);T('M870 按住連續拉泵',F.ammo.m870===3,F.ammo.m870);I.clear();
       l=set('m700',['smith',6],['smith',7.3],['smith',8.6]);const hh=l.map(e=>e.hp);one(l[0]);T('M700 貫穿三隻',l.every((e,k)=>e.hp<hh[k]),l.map((e,k)=>(hh[k]-e.hp).toFixed(0)).join('/'));set('m700');I.sim('light',true);adv(2.5);T('M700 每 1.2 秒一發',F.ammo.m700===2||F.ammo.m700===3,F.ammo.m700);I.clear();

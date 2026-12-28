@@ -149,7 +149,8 @@ export class Fps {
       if (!D.semi) i.take('light');
     }
     if (this.ammo[this.id] <= 0 && !this.busy && able) { if ((this.autoT += dt) > 0.22) this.reload(); } else this.autoT = 0;
-    if (this.since > 60 / D.rpm * 1.4) { this.tx *= 1 - damp(D.settle * this.mod.settle, dt); this.ty *= 1 - damp(D.settle * this.mod.settle, dt); this.shots = Math.max(0, this.shots - dt * 22); this.bloom *= 1 - damp(9 * this.mod.settle, dt); }
+    // 連發停手後才回正；栓動與泵動每發之間隔很久，不能等，開完槍就要落回來
+    if (this.since > (D.bolt || D.pump ? 0.12 : 60 / D.rpm * 1.4)) { this.tx *= 1 - damp(D.settle * this.mod.settle, dt); this.ty *= 1 - damp(D.settle * this.mod.settle, dt); this.shots = Math.max(0, this.shots - dt * 22); this.bloom *= 1 - damp(9 * this.mod.settle, dt); }
     this.rx += (this.tx - this.rx) * damp(32, dt); this.ry += (this.ty - this.ry) * damp(32, dt);
   }
 
@@ -219,7 +220,7 @@ export class Fps {
     for (const { e, t, head } of hits) {
       const at = o.clone().addScaledVector(d, t); if (e.lit) { g.fx.burst(at, 6, 0xffc070, 3, 0.07, 0.25); return at; }
       const F = D.fall, far = F ? lerp(1, F[2], clamp((t - F[0]) / (F[1] - F[0]), 0, 1)) : 1, sly = D.sneak && !e.awake && !e.isBoss ? D.sneak : 1;
-      const res = e.receive(D.dmg * far * sly * g.player.atkMul * (e.isBoss ? 0.65 * (head ? 1 + (D.head - 1) * 0.5 : 1) : head ? D.head : 1), D.posture * (1 + g.player.bonus.posture) * (head ? 2 : 1), o.x, o.z, 0.12, false, false, D.ap ?? 0); if (res === 'none') continue;
+      const up = e.guarding, res = e.receive(D.dmg * far * sly * g.player.atkMul * (e.isBoss ? 0.65 * (head ? 1 + (D.head - 1) * 0.5 : 1) : head ? D.head : 1), D.posture * (1 + g.player.bonus.posture) * (head ? 2 : 1), o.x, o.z, 0.12, false, false, D.ap ?? 0); if (res === 'none') continue; if (up && D.crack && !e.isBoss && e.alive) e.crack(D.crack);
       if (res === 'guard') { g.fx.burst(at, 8, 0xffe0a0, 4, 0.05, 0.25); return at; }
       g.fx.burst(at, head ? 18 : 9, 0xc03820, head ? 4.5 : 3, 0.07, 0.4); if (head) g.fx.burst(at, 6, 0xffe8c0, 5, 0.05, 0.2);
       this.mark = { t: 0.22, kill: !e.alive, head }; g.audio.play(!e.alive ? 'ding' : head ? 'head' : 'tick'); if (!e.alive) g.ui.kill(D.name, e.def.name, head);

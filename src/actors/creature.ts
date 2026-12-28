@@ -8,7 +8,7 @@ import { paint, type Rig } from './rig';
 
 export type Body = 'crab' | 'jelly' | 'slag' | 'pourer' | 'chime';
 /** 敵人程式需要的外觀介面；人形骨架和非人形生物都符合 */
-export type AnyRig = Pick<Rig, 'root' | 'height' | 'tip' | 'hilt' | 'tellColor' | 'pose' | 'swing' | 'flash' | 'fade' | 'dispose'> & { tell: number; tellShield: boolean; shiver: number; aura: number; j: { wrL: THREE.Object3D } };
+export type AnyRig = Pick<Rig, 'root' | 'height' | 'tip' | 'hilt' | 'tellColor' | 'pose' | 'swing' | 'flash' | 'fade' | 'dispose'> & { tell: number; tellShield: boolean; shiver: number; aura: number; j: { wrL: THREE.Object3D }; dropShield?(): void };
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d), cyl = (a: number, b: number, h: number, s = 10, open = false) => new THREE.CylinderGeometry(a, b, h, s, 1, open), ball = (r: number, d = 1) => new THREE.IcosahedronGeometry(r, d);
 const bell = (s: number, seg = 14, arc = Math.PI * 2) => new THREE.LatheGeometry([[0.02, 1.0], [0.3, 0.97], [0.48, 0.72], [0.56, 0.3], [0.78, 0.02], [0.8, -0.06]].map(([x, y]) => new THREE.Vector2(x * s, y * s)), seg, 0, arc);
